@@ -1,0 +1,100 @@
+# Pre-commit hooks for RTK (Rust Token Killer)
+#
+# Install:       pre-commit install --install-hooks
+# Run all:       pre-commit run --all-files
+# Run one:       pre-commit run <hook-id>
+# Update:        pre-commit autoupdate
+#
+# Required external tools:
+#   cargo install typos-cli cargo-audit cargo-deny
+#   brew install gitleaks
+
+fail_fast: false
+default_install_hook_types: [pre-commit]
+default_stages: [pre-commit, manual]
+
+repos:
+  # ── General file hygiene ─────────────────────────────────────
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: fix-byte-order-marker
+      - id: check-case-conflict
+      - id: check-merge-conflict
+      - id: check-symlinks
+      - id: check-yaml
+      - id: check-toml
+      - id: check-added-large-files
+        args: ['--maxkb=500']
+      - id: end-of-file-fixer
+      - id: mixed-line-ending
+        args: [--fix=lf]
+      - id: trailing-whitespace
+        args: [--markdown-linebreak-ext=md]
+
+  # ── Secret detection (gitleaks) ──────────────────────────────
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.24.0
+    hooks:
+      - id: gitleaks
+        name: gitleaks
+        entry: gitleaks git --staged
+        language: system
+        pass_filenames: false
+
+  # ── Rust toolchain (pedantic per CLAUDE.md) ──────────────────
+  - repo: local
+    hooks:
+      # cargo deny — 依赖许可证 / 来源策略检查
+      - id: cargo-deny
+        name: cargo deny
+        description: Check cargo dependencies policy
+        entry: bash -c 'cargo deny check -d'
+        language: system
+        files: \.rs$
+        pass_filenames: false
+
+      # cargo audit — 已知安全漏洞扫描
+      - id: cargo-audit
+        name: cargo audit
+        description: Check for known security vulnerabilities
+        entry: bash -c 'cargo audit'
+        language: system
+        files: (Cargo\.lock|Cargo\.toml)$
+        pass_filenames: false
+
+      # typos — 拼写检查
+      - id: typos
+        name: typos
+        description: Check spelling mistakes
+        entry: bash -c 'typos'
+        language: system
+        pass_filenames: false
+
+      # cargo fmt — 仅检查格式（不自动修改）
+      - id: cargo-fmt
+        name: cargo fmt
+        description: Check rust formatting (--check)
+        entry: bash -c 'cargo fmt --all -- --check'
+        language: system
+        files: \.rs$
+        pass_filenames: false
+
+      # cargo clippy — 严格 pedantic lint（CLAUDE.md 规定）
+      - id: cargo-clippy
+        name: cargo clippy
+        description: Lint rust sources (pedantic, zero-tolerance)
+        entry: bash -c 'cargo clippy --all-targets --all-features -- -D warnings -W clippy::pedantic'
+        language: system
+        files: \.rs$
+        pass_filenames: false
+
+      # cargo test — 手动阶段（pre-commit run --hook-stage manual cargo-test）
+      - id: cargo-test
+        name: cargo test
+        description: unit test for the project
+        entry: bash -c 'cargo test --all'
+        language: system
+        files: \.rs$
+        pass_filenames: false
+        stages: [manual]

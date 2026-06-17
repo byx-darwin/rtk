@@ -11,6 +11,7 @@ These override general Rust conventions:
 3. **Lazy regex** — `Regex::new()` inside a function recompiles on every call. Always `lazy_static!`.
 4. **Fallback pattern** — If filter fails, execute raw command unchanged. Never block the user.
 5. **Exit code propagation** — `std::process::exit(code)` if underlying command fails.
+6. **No `#[allow(...)]` / `#[expect(...)]`** — Never bypass clippy lints. Fix the underlying issue instead. All code must pass `cargo clippy --all-targets --all-features -- -D warnings -W clippy::pedantic`.
 
 ## Error Handling
 
@@ -251,3 +252,4 @@ mod tests {
 | `println!` in filter path | Debug artifact in output | Remove or `eprintln!` |
 | Returning early without exit code | CI/CD thinks command succeeded | `std::process::exit(code)` |
 | `clone()` of large strings | Extra allocation in hot path | Borrow with `&str` |
+| `#[allow(...)]` / `#[expect(...)]` | Bypasses lint checks, hides real issues | Fix the underlying code |

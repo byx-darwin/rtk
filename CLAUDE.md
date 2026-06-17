@@ -50,13 +50,13 @@ bash scripts/test-all.sh      # smoke tests (installed binary required)
 ```bash
 cargo check                   # check without building
 cargo fmt                     # format code
-cargo clippy --all-targets    # all clippy lints
-rtk cargo clippy --all-targets # preferred
+cargo clippy --all-targets --all-features -- -D warnings -W clippy::pedantic  # strict pedantic lint
+rtk cargo clippy --all-targets # preferred (token-optimized)
 ```
 
 ### Pre-commit Gate
 ```bash
-cargo fmt --all && cargo clippy --all-targets && cargo test --all
+cargo fmt --all && cargo clippy --all-targets --all-features -- -D warnings -W clippy::pedantic && cargo test --all
 ```
 
 ### Package Building
@@ -107,6 +107,7 @@ Rust patterns, error handling, and anti-patterns are defined in `.claude/rules/r
 - **Fallback pattern**: if filter fails, execute raw command unchanged
 - **No async**: single-threaded by design (startup <10ms)
 - **Exit code propagation**: `std::process::exit(code)` on child failure
+- **No `#[allow(...)]` / `#[expect(...)]`**: never bypass clippy lints — fix the underlying issue instead
 
 Testing strategy and performance targets are defined in `.claude/rules/cli-testing.md` (auto-loaded). Key targets: <10ms startup, <5MB memory, 60-90% token savings.
 
@@ -117,12 +118,13 @@ For contribution workflow and design philosophy, see [CONTRIBUTING.md](CONTRIBUT
 **CRITICAL**: After ANY Rust file edits, ALWAYS run the full quality check pipeline before committing:
 
 ```bash
-cargo fmt --all && cargo clippy --all-targets && cargo test --all
+cargo fmt --all && cargo clippy --all-targets --all-features -- -D warnings -W clippy::pedantic && cargo test --all
 ```
 
 **Rules**:
 - Never commit code that hasn't passed all 3 checks
-- Fix ALL clippy warnings before moving on (zero tolerance)
+- Fix ALL clippy warnings before moving on (zero tolerance, including pedantic)
+- **NO `#![allow(...)]`, `#[allow(...)]`, or `#[expect(...)]` to bypass lints** — all warnings must be properly fixed
 - If build fails, fix it immediately before continuing to next task
 
 **Performance verification** (for filter changes):
@@ -169,3 +171,49 @@ When user provides a numbered plan (QW1-QW4, Phase 1-5, sprint tasks, etc.):
 3. **Never skip or reorder**: If a step is blocked, report it and ask before proceeding
 4. **Track progress**: Use task list (TaskCreate/TaskUpdate) for plans with 3+ steps
 5. **Validate assumptions**: Before starting, verify all referenced file paths exist and working directory is correct
+
+## Agent Role → Model Mapping (Auto-Apply)
+
+When spawning agents via `Agent()` or `Task()`, ALWAYS apply this mapping.
+The proxy translates Claude model names to domestic models automatically.
+
+### Model Tiers
+
+| Tier | Claude Model | Domestic Model | Use For |
+|------|-------------|----------------|---------|
+| **Reasoning** | `opus` | mimo-v2.5-pro | architect, security-architect, system-architect |
+| **Primary** | `sonnet` | deepseek-v4-pro | coder, tester, reviewer |
+| **Fast** | `haiku` | deepseek-v4-flash | researcher, scanner, formatter, documenter |
+
+### Role Assignment
+
+```
+architect          → model: "opus"    (深度推理,系统设计)
+security-architect → model: "opus"    (威胁建模,安全审计)
+system-architect   → model: "opus"    (架构设计)
+
+coder              → model: "sonnet"  (代码生成主力)
+tester             → model: "sonnet"  (测试用例生成)
+reviewer           → model: "sonnet"  (代码审查)
+
+researcher         → model: "haiku"   (快速搜索/扫描)
+formatter          → model: "haiku"   (格式化/统计)
+documenter         → model: "haiku"   (文档生成)
+```
+
+### Spawn Template
+
+```javascript
+// Opus tier — mimo-v2.5-pro
+Agent({ model: "opus",  subagent_type: "system-architect", name: "architect", run_in_background: true })
+Agent({ model: "opus",  subagent_type: "security-auditor", name: "security",   run_in_background: true })
+
+// Sonnet tier — deepseek-v4-pro
+Agent({ model: "sonnet", subagent_type: "coder",           name: "coder",     run_in_background: true })
+Agent({ model: "sonnet", subagent_type: "tester",          name: "tester",    run_in_background: true })
+Agent({ model: "sonnet", subagent_type: "reviewer",        name: "reviewer",  run_in_background: true })
+
+// Haiku tier — deepseek-v4-flash
+Agent({ model: "haiku",  subagent_type: "researcher",      name: "researcher", run_in_background: true })
+Agent({ model: "haiku",  subagent_type: "Explore",         name: "scanner",   run_in_background: true })
+```

@@ -1,0 +1,56 @@
+# Typos configuration
+# See: https://github.com/crate-ci/typos
+
+[files]
+# Ignore non-English content and test fixtures
+extend-exclude = [
+    # Non-English README translations
+    "README_fr.md",
+    "README_pt.md",
+    "README_zh.md",
+    "README_ja.md",
+    "README_de.md",
+    "README_es.md",
+    "README_ko.md",
+    # French documentation
+    "docs/usage/FEATURES.md",
+    "CONTRIBUTING.md",
+    # Changelog (historical commit messages, hashes, old typos)
+    "CHANGELOG.md",
+    # Scripts with French content
+    "scripts/",
+    # Test fixtures (may contain foreign locale data intentionally)
+    "tests/fixtures/*locale*",
+    "tests/fixtures/*fr*",
+    # Filter test fixtures (contain example output with typos)
+    "src/filters/*.toml",
+    # Snapshots (generated test output)
+    "**/snapshots/**",
+]
+
+[default]
+# Project-specific terms that are intentional
+extend-ignore-words-re = [
+    "^rtk$",           # Project name
+    "^haiku$",         # Model name (Claude Haiku)
+    "^sonnet$",        # Model name (Claude Sonnet)
+    "^opus$",          # Model name (Claude Opus)
+    "^aristote$",      # Project name (Aristote - French spelling)
+    "^Aristote$",
+    "^ARISTOTE$",
+]
+
+[default.extend-words]
+# Intentional abbreviations and variable names
+sav = "sav"                   # Short for "savings"
+Nd = "Nd"                     # Part of base64/encoded data
+flate = "flate"               # flate2 crate name
+binar = "binar"               # Regex pattern for binary/binaries
+unparseable = "unparseable"   # Alternative spelling (valid)
+ammend = "ammend"             # Intentional typo in test fixtures (learning detector)
+utilisa = "utilisa"           # French username in test fixtures
+cours = "cours"               # French word in test fixtures ("en cours" = in progress)
+rror = "rror"                 # Part of regex pattern [Ee]rror
+informations = "informations" # French-style plural (in filter examples)
+BRE = "BRE"                   # Basic Regular Expression (grep terminology)
+bre = "bre"                   # Basic Regular Expression (grep terminology)
