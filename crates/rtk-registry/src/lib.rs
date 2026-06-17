@@ -38,6 +38,9 @@ mod rtk_install;
 mod rules;
 pub mod status;
 
+// Public API from lexer.rs
+pub use lexer::{contains_unattestable_construct, split_for_permissions};
+
 // Public API from registry.rs
 pub use registry::{
     category_avg_tokens, classify_command, cmd_has_rtk_disabled_prefix, has_heredoc,

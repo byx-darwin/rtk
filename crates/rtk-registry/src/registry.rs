@@ -68,6 +68,9 @@ lazy_static! {
     static ref TAIL_N_SPACE: Regex = Regex::new(r"^tail\s+-n\s+(\d+)\s+(\S+)$").unwrap();
     static ref TAIL_LINES_EQ: Regex = Regex::new(r"^tail\s+--lines=(\d+)\s+(\S+)$").unwrap();
     static ref TAIL_LINES_SPACE: Regex = Regex::new(r"^tail\s+--lines\s+(\d+)\s+(\S+)$").unwrap();
+    /// Collapses `\`-continued lines into single logical lines.
+    static ref LINE_CONTINUATION_RE: Regex =
+        Regex::new(r"(?m)[ \t\x0B\x0C]*\\\r?\n[ \t\x0B\x0C]*").unwrap();
 }
 
 const GOLANGCI_GLOBAL_OPT_WITH_VALUE: &[&str] = &[
@@ -412,6 +415,19 @@ pub struct RewriteConfig {
     pub on_warning: Option<fn(&str)>,
 }
 
+/// Collapse `\`-continued lines into a single line.
+///
+/// Shell commands can span multiple lines using `\` continuation:
+/// ```sh
+/// git commit \
+///   -m "fix: something" \
+///   --signoff
+/// ```
+/// This function joins them so the rewriter sees a single logical line.
+fn collapse_line_continuations(s: &str) -> std::borrow::Cow<'_, str> {
+    LINE_CONTINUATION_RE.replace_all(s, " ")
+}
+
 /// Rewrite a command to its RTK equivalent with custom configuration.
 ///
 /// This is the full-featured variant that accepts a [`RewriteConfig`]
@@ -423,7 +439,8 @@ pub fn rewrite_command_with_config(
     transparent_prefixes: &[String],
     config: &RewriteConfig,
 ) -> Option<String> {
-    let trimmed = cmd.trim();
+    let normalized = collapse_line_continuations(cmd);
+    let trimmed = normalized.trim();
     if trimmed.is_empty() {
         return None;
     }
@@ -3750,6 +3767,49 @@ mod tests {
         assert_eq!(
             rewrite_command_no_prefixes("git log | head | tail && git status", &[]),
             Some("rtk git log | head | tail && rtk git status".into())
+        );
+    }
+
+    // --- collapse_line_continuations ---------------------------------------
+
+    #[test]
+    fn test_collapse_line_continuations_no_op() {
+        assert_eq!(
+            collapse_line_continuations("git diff HEAD~1"),
+            std::borrow::Cow::<str>::Borrowed("git diff HEAD~1"),
+        );
+    }
+
+    #[test]
+    fn test_collapse_line_continuations_single() {
+        assert_eq!(
+            collapse_line_continuations("git commit \\\n  -m 'test'"),
+            "git commit -m 'test'"
+        );
+    }
+
+    #[test]
+    fn test_collapse_line_continuations_multi() {
+        assert_eq!(
+            collapse_line_continuations("git \\\n  commit \\\n    -m \\\n    test"),
+            "git commit -m test"
+        );
+    }
+
+    #[test]
+    fn test_rewrite_with_line_continuations() {
+        assert_eq!(
+            rewrite_command_no_prefixes("git \\\n  status", &[]),
+            Some("rtk git status".into())
+        );
+    }
+
+    #[test]
+    fn test_rewrite_with_multi_line_continuation() {
+        let cmd = "git \\\n  log \\\n  --oneline \\\n  -5";
+        assert_eq!(
+            rewrite_command_no_prefixes(cmd, &[]),
+            Some("rtk git log --oneline -5".into())
         );
     }
 }
