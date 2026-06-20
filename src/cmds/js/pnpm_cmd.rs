@@ -268,20 +268,20 @@ fn extract_outdated_text(output: &str) -> Option<DependencyState> {
                 name: name.to_string(),
                 current_version: current.to_string(),
                 latest_version: Some(latest.to_string()),
-                wanted_version: parts.get(2).map(|s| s.to_string()),
+                wanted_version: parts.get(2).map(std::string::ToString::to_string),
                 dev_dependency: false,
             });
         }
     }
 
-    if !dependencies.is_empty() {
+    if dependencies.is_empty() {
+        None
+    } else {
         Some(DependencyState {
             total_packages: dependencies.len(),
             outdated_count,
             dependencies,
         })
-    } else {
-        None
     }
 }
 
@@ -317,7 +317,7 @@ fn format_dependency_listing(state: &DependencyState, cap: bool) -> String {
             if let Some(hint) =
                 crate::core::tee::force_tee_tail_hint(&all_prod, "pnpm-prod", MAX_LISTING + 1)
             {
-                lines.push(format!("  {}", hint));
+                lines.push(format!("  {hint}"));
             }
         }
     }
@@ -338,7 +338,7 @@ fn format_dependency_listing(state: &DependencyState, cap: bool) -> String {
             if let Some(hint) =
                 crate::core::tee::force_tee_tail_hint(&all_dev, "pnpm-dev", MAX_LISTING + 1)
             {
-                lines.push(format!("  {}", hint));
+                lines.push(format!("  {hint}"));
             }
         }
     }
@@ -366,7 +366,7 @@ fn run_list(depth: usize, args: &[String], verbose: u8) -> Result<i32> {
 
     let mut cmd = resolved_command("pnpm");
     cmd.arg("list");
-    cmd.arg(format!("--depth={}", depth));
+    cmd.arg(format!("--depth={depth}"));
     cmd.arg("--json");
 
     for arg in args {
@@ -405,11 +405,11 @@ fn run_list(depth: usize, args: &[String], verbose: u8) -> Result<i32> {
         }
     };
 
-    println!("{}", filtered);
+    println!("{filtered}");
 
     timer.track(
-        &format!("pnpm list --depth={}", depth),
-        &format!("rtk pnpm list --depth={}", depth),
+        &format!("pnpm list --depth={depth}"),
+        &format!("rtk pnpm list --depth={depth}"),
         &result.stdout,
         &filtered,
     );
@@ -458,7 +458,7 @@ fn run_outdated(args: &[String], verbose: u8) -> Result<i32> {
     if filtered.trim().is_empty() {
         println!("All packages up-to-date");
     } else {
-        println!("{}", filtered);
+        println!("{filtered}");
     }
 
     timer.track("pnpm outdated", "rtk pnpm outdated", &combined, &filtered);
@@ -490,7 +490,7 @@ fn run_install(args: &[String], verbose: u8) -> Result<i32> {
     let combined = result.combined();
     let filtered = filter_pnpm_install(&combined);
 
-    println!("{}", filtered);
+    println!("{filtered}");
 
     timer.track("pnpm install", "rtk pnpm install", &combined, &filtered);
 
@@ -635,7 +635,7 @@ mod tests {
         let prod: Vec<&str> = (0..60).map(|_| "pkg").collect();
         let state = make_state(&prod, &["eslint"]);
         let out = format_dependency_listing(&state, true);
-        let prod_count = 60usize;
+        let prod_count = 60_usize;
         assert!(
             out.contains(&format!("… +{} more", prod_count - MAX_LISTING)),
             "truncation count missing: got\n{out}"

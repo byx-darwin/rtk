@@ -6,6 +6,9 @@ use anyhow::{Context, Result};
 use std::fs;
 use std::path::Path;
 
+use std::fmt::Write as FmtWrite;
+
+
 pub fn run(
     file: &Path,
     level: FilterLevel,
@@ -28,11 +31,10 @@ pub fn run(
     let lang = file
         .extension()
         .and_then(|e| e.to_str())
-        .map(Language::from_extension)
-        .unwrap_or(Language::Unknown);
+        .map_or(Language::Unknown, Language::from_extension);
 
     if verbose > 1 {
-        eprintln!("Detected language: {:?}", lang);
+        eprintln!("Detected language: {lang:?}");
     }
 
     // Apply filter
@@ -46,7 +48,7 @@ pub fn run(
             file.display(),
             content.len()
         );
-        filtered = content.clone();
+        filtered.clone_from(&content);
     }
 
     if verbose > 0 {
@@ -58,8 +60,7 @@ pub fn run(
             0.0
         };
         eprintln!(
-            "Lines: {} -> {} ({:.1}% reduction)",
-            original_lines, filtered_lines, reduction
+            "Lines: {original_lines} -> {filtered_lines} ({reduction:.1}% reduction)"
         );
     }
 
@@ -70,7 +71,7 @@ pub fn run(
     } else {
         filtered.clone()
     };
-    print!("{}", rtk_output);
+    print!("{rtk_output}");
     timer.track(
         &format!("cat {}", file.display()),
         "rtk read",
@@ -92,7 +93,7 @@ pub fn run_stdin(
     let timer = tracking::TimedExecution::start();
 
     if verbose > 0 {
-        eprintln!("Reading from stdin (filter: {})", level);
+        eprintln!("Reading from stdin (filter: {level})");
     }
 
     // Read from stdin
@@ -106,7 +107,7 @@ pub fn run_stdin(
     let lang = Language::Unknown;
 
     if verbose > 1 {
-        eprintln!("Language: {:?} (stdin has no extension)", lang);
+        eprintln!("Language: {lang:?} (stdin has no extension)");
     }
 
     // Apply filter
@@ -122,8 +123,7 @@ pub fn run_stdin(
             0.0
         };
         eprintln!(
-            "Lines: {} -> {} ({:.1}% reduction)",
-            original_lines, filtered_lines, reduction
+            "Lines: {original_lines} -> {filtered_lines} ({reduction:.1}% reduction)"
         );
     }
 
@@ -134,7 +134,7 @@ pub fn run_stdin(
     } else {
         filtered.clone()
     };
-    print!("{}", rtk_output);
+    print!("{rtk_output}");
 
     timer.track("cat - (stdin)", "rtk read -", &content, &rtk_output);
     Ok(())
@@ -145,7 +145,7 @@ fn format_with_line_numbers(content: &str) -> String {
     let width = lines.len().to_string().len();
     let mut out = String::new();
     for (i, line) in lines.iter().enumerate() {
-        out.push_str(&format!("{:>width$} │ {}\n", i + 1, line, width = width));
+        let _ = writeln!(out, "{:>width$} │ {}", i + 1, line, width = width);
     }
     out
 }
@@ -235,7 +235,7 @@ fn main() {{
     }
 
     #[test]
-    #[ignore]
+    #[ignore = "integration test requires file system"]
     fn test_read_two_valid_files_concatenated() {
         let bin = rtk_bin();
         assert!(bin.exists(), "Run `cargo build` first");
@@ -257,7 +257,7 @@ fn main() {{
     }
 
     #[test]
-    #[ignore]
+    #[ignore = "integration test requires file system"]
     fn test_read_valid_and_nonexistent() {
         let bin = rtk_bin();
         assert!(bin.exists(), "Run `cargo build` first");
@@ -278,7 +278,7 @@ fn main() {{
     }
 
     #[test]
-    #[ignore]
+    #[ignore = "integration test requires file system"]
     fn test_read_stdin_dedup_warning() {
         let bin = rtk_bin();
         assert!(bin.exists(), "Run `cargo build` first");
@@ -292,8 +292,7 @@ fn main() {{
         let stderr = String::from_utf8_lossy(&output.stderr);
         assert!(
             stderr.contains("stdin specified more than once"),
-            "should warn about duplicate stdin, got stderr: {}",
-            stderr
+            "should warn about duplicate stdin, got stderr: {stderr}"
         );
     }
 }

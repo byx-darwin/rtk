@@ -3,12 +3,15 @@ use crate::core::tracking;
 use crate::core::utils::resolved_command;
 use anyhow::{Context, Result};
 
+use std::fmt::Write;
+
+
 /// Compact wget - strips progress bars, shows only result
 pub fn run(url: &str, args: &[String], verbose: u8) -> Result<i32> {
     let timer = tracking::TimedExecution::start();
 
     if verbose > 0 {
-        eprintln!("wget: {}", url);
+        eprintln!("wget: {url}");
     }
 
     // Run wget normally but capture output to parse it
@@ -35,13 +38,13 @@ pub fn run(url: &str, args: &[String], verbose: u8) -> Result<i32> {
             filename,
             format_size(size)
         );
-        println!("{}", msg);
-        timer.track(&format!("wget {}", url), "rtk wget", &raw_output, &msg);
+        println!("{msg}");
+        timer.track(&format!("wget {url}"), "rtk wget", &raw_output, &msg);
     } else {
         let error = parse_error(&result.stderr, &result.stdout);
         let msg = format!("{} FAILED: {}", compact_url(url), error);
-        println!("{}", msg);
-        timer.track(&format!("wget {}", url), "rtk wget", &raw_output, &msg);
+        println!("{msg}");
+        timer.track(&format!("wget {url}"), "rtk wget", &raw_output, &msg);
         return Ok(result.exit_code);
     }
 
@@ -53,7 +56,7 @@ pub fn run_stdout(url: &str, args: &[String], verbose: u8) -> Result<i32> {
     let timer = tracking::TimedExecution::start();
 
     if verbose > 0 {
-        eprintln!("wget: {} -> stdout", url);
+        eprintln!("wget: {url} -> stdout");
     }
 
     let mut cmd_args = vec!["-q", "-O", "-"];
@@ -72,26 +75,24 @@ pub fn run_stdout(url: &str, args: &[String], verbose: u8) -> Result<i32> {
 
         let mut rtk_output = String::new();
         if total > 20 {
-            rtk_output.push_str(&format!(
-                "{} ok | {} lines | {}\n",
+            let _ = writeln!(rtk_output, "{} ok | {} lines | {}",
                 compact_url(url),
                 total,
-                format_size(result.stdout.len() as u64)
-            ));
+                format_size(result.stdout.len() as u64));
             rtk_output.push_str("first 10 lines:\n");
             for line in lines.iter().take(10) {
-                rtk_output.push_str(&format!("{}\n", truncate_line(line, 100)));
+                let _ = writeln!(rtk_output, "{}", truncate_line(line, 100));
             }
-            rtk_output.push_str(&format!("... +{} more lines", total - 10));
+            let _ = write!(rtk_output, "... +{} more lines", total - 10);
         } else {
-            rtk_output.push_str(&format!("{} ok | {} lines\n", compact_url(url), total));
+            let _ = writeln!(rtk_output, "{} ok | {} lines", compact_url(url), total);
             for line in &lines {
-                rtk_output.push_str(&format!("{}\n", line));
+                let _ = writeln!(rtk_output, "{line}");
             }
         }
-        print!("{}", rtk_output);
+        print!("{rtk_output}");
         timer.track(
-            &format!("wget -O - {}", url),
+            &format!("wget -O - {url}"),
             "rtk wget -o",
             &result.stdout,
             &rtk_output,
@@ -99,8 +100,8 @@ pub fn run_stdout(url: &str, args: &[String], verbose: u8) -> Result<i32> {
     } else {
         let error = parse_error(&result.stderr, "");
         let msg = format!("{} FAILED: {}", compact_url(url), error);
-        println!("{}", msg);
-        timer.track(&format!("wget -O - {}", url), "rtk wget -o", &result.stderr, &msg);
+        println!("{msg}");
+        timer.track(&format!("wget -O - {url}"), "rtk wget -o", &result.stderr, &msg);
         return Ok(result.exit_code);
     }
 
@@ -165,7 +166,7 @@ fn extract_filename_from_output(stderr: &str, url: &str, args: &[String]) -> Str
 }
 
 fn get_file_size(filename: &str) -> u64 {
-    std::fs::metadata(filename).map(|m| m.len()).unwrap_or(0)
+    std::fs::metadata(filename).map_or(0, |m| m.len())
 }
 
 fn format_size(bytes: u64) -> String {
@@ -173,7 +174,7 @@ fn format_size(bytes: u64) -> String {
         return "?".to_string();
     }
     if bytes < 1024 {
-        format!("{}B", bytes)
+        format!("{bytes}B")
     } else if bytes < 1024 * 1024 {
         format!("{:.1}KB", bytes as f64 / 1024.0)
     } else if bytes < 1024 * 1024 * 1024 {
@@ -197,14 +198,14 @@ fn compact_url(url: &str) -> String {
     } else {
         let prefix: String = chars[..25].iter().collect();
         let suffix: String = chars[chars.len() - 20..].iter().collect();
-        format!("{}...{}", prefix, suffix)
+        format!("{prefix}...{suffix}")
     }
 }
 
 #[allow(dead_code)]
 fn parse_error(stderr: &str, stdout: &str) -> String {
     // Common wget error patterns
-    let combined = format!("{}\n{}", stderr, stdout);
+    let combined = format!("{stderr}\n{stdout}");
 
     if combined.contains("404") {
         return "404 Not Found".to_string();
@@ -237,7 +238,7 @@ fn parse_error(stderr: &str, stdout: &str) -> String {
         if !trimmed.is_empty() && !trimmed.starts_with("--") {
             if trimmed.len() > 60 {
                 let t: String = trimmed.chars().take(60).collect();
-                return format!("{}...", t);
+                return format!("{t}...");
             }
             return trimmed.to_string();
         }
@@ -251,7 +252,7 @@ fn truncate_line(line: &str, max: usize) -> String {
         line.to_string()
     } else {
         let t: String = line.chars().take(max.saturating_sub(3)).collect();
-        format!("{}...", t)
+        format!("{t}...")
     }
 }
 
@@ -292,13 +293,13 @@ mod tests {
     #[test]
     fn test_format_size_kilobytes() {
         let result = format_size(2048);
-        assert!(result.ends_with("KB"), "Expected KB, got {}", result);
+        assert!(result.ends_with("KB"), "Expected KB, got {result}");
     }
 
     #[test]
     fn test_format_size_megabytes() {
         let result = format_size(2 * 1024 * 1024);
-        assert!(result.ends_with("MB"), "Expected MB, got {}", result);
+        assert!(result.ends_with("MB"), "Expected MB, got {result}");
     }
 
     #[test]

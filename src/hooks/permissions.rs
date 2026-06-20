@@ -185,15 +185,14 @@ fn get_settings_paths() -> Vec<PathBuf> {
 
 fn read_json(path: &std::path::Path) -> Option<Value> {
     let content = std::fs::read_to_string(path).ok()?;
-    match serde_json::from_str::<Value>(&content) {
-        Ok(v) => Some(v),
-        Err(_) => {
-            eprintln!(
-                "[rtk] warning: failed to parse permissions from {}",
-                path.display()
-            );
-            None
-        }
+    if let Ok(v) = serde_json::from_str::<Value>(&content) {
+        Some(v)
+    } else {
+        eprintln!(
+            "[rtk] warning: failed to parse permissions from {}",
+            path.display()
+        );
+        None
     }
 }
 
@@ -333,7 +332,7 @@ pub(crate) fn command_matches_pattern(cmd: &str, pattern: &str) -> bool {
         }
         // No other wildcards in prefix -> use word-boundary fast path
         if !prefix.contains('*') {
-            return cmd == prefix || cmd.starts_with(&format!("{} ", prefix));
+            return cmd == prefix || cmd.starts_with(&format!("{prefix} "));
         }
         // Prefix still contains '*' -> fall through to glob matching
     }
@@ -344,7 +343,7 @@ pub(crate) fn command_matches_pattern(cmd: &str, pattern: &str) -> bool {
     }
 
     // 4. No wildcard: exact match or prefix with word boundary
-    cmd == pattern || cmd.starts_with(&format!("{} ", pattern))
+    cmd == pattern || cmd.starts_with(&format!("{pattern} "))
 }
 
 /// Glob-style matching where `*` matches any character sequence (including empty).

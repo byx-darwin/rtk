@@ -145,8 +145,7 @@ mod tests {
             let output = filter_tree_output(input);
             assert!(
                 !output.contains(summary_fragment),
-                "Should remove summary '{}' from output",
-                summary_fragment
+                "Should remove summary '{summary_fragment}' from output"
             );
             assert!(
                 output.contains("file.txt"),

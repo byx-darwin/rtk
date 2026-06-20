@@ -6,6 +6,8 @@ use crate::core::utils::{resolved_command, strip_ansi, tool_exists, truncate};
 use anyhow::Result;
 use regex::Regex;
 
+use std::fmt::Write;
+
 pub fn run(args: &[String], verbose: u8) -> Result<i32> {
     // Try next directly first, fallback to npx if not found
     let next_exists = tool_exists("next");
@@ -26,7 +28,7 @@ pub fn run(args: &[String], verbose: u8) -> Result<i32> {
 
     if verbose > 0 {
         let tool = if next_exists { "next" } else { "npx next" };
-        eprintln!("Running: {} build", tool);
+        eprintln!("Running: {tool} build");
     }
 
     runner::run_filtered(
@@ -119,10 +121,7 @@ fn filter_next_build(output: &str) -> String {
     if already_built && routes_total == 0 {
         result.push_str("Already built (using cache)\n\n");
     } else if routes_total > 0 {
-        result.push_str(&format!(
-            "{} routes ({} static, {} dynamic)\n\n",
-            routes_total, routes_static, routes_dynamic
-        ));
+        let _ = write!(result, "{routes_total} routes ({routes_static} static, {routes_dynamic} dynamic)\n\n");
     }
 
     if !bundles.is_empty() {
@@ -135,7 +134,7 @@ fn filter_next_build(output: &str) -> String {
         for (route, size, pct_change) in bundles.iter().take(MAX_BUNDLES) {
             let warning_marker = if let Some(pct) = pct_change {
                 if *pct > 10.0 {
-                    format!(" [warn] (+{:.0}%)", pct)
+                    format!(" [warn] (+{pct:.0}%)")
                 } else {
                     String::new()
                 }
@@ -143,19 +142,15 @@ fn filter_next_build(output: &str) -> String {
                 String::new()
             };
 
-            result.push_str(&format!(
-                "  {:<30} {:>6.0} kB{}\n",
-                truncate(route, 30),
-                size,
-                warning_marker
-            ));
+            let _ = writeln!(result, "  {:<30} {:>6.0} kB{}",
+truncate(route, 30),
+size,
+warning_marker);
         }
 
         if bundles.len() > MAX_BUNDLES {
-            result.push_str(&format!(
-                "\n  ... +{} more routes\n",
-                bundles.len() - MAX_BUNDLES
-            ));
+            let _ = write!(result, "\n  ... +{} more routes\n",
+bundles.len() - MAX_BUNDLES);
         }
 
         result.push('\n');
@@ -163,10 +158,10 @@ fn filter_next_build(output: &str) -> String {
 
     // Show build time and status
     if !build_time.is_empty() {
-        result.push_str(&format!("Time: {} | ", build_time));
+        let _ = write!(result, "Time: {build_time} | ");
     }
 
-    result.push_str(&format!("Errors: {} | Warnings: {}\n", errors, warnings));
+    let _ = writeln!(result, "Errors: {errors} | Warnings: {warnings}");
 
     result.trim().to_string()
 }
@@ -188,7 +183,7 @@ mod tests {
 
     #[test]
     fn test_filter_next_build() {
-        let output = r#"
+        let output = r"
    ▲ Next.js 15.2.0
 
    Creating an optimized production build ...
@@ -209,7 +204,7 @@ Route (app)                    Size     First Load JS
 λ  (Server)  server-side renders at runtime
 
 ✓ Built in 34.2s
-"#;
+";
         let result = filter_next_build(output);
         assert!(result.contains("Next.js Build"));
         assert!(result.contains("routes"));

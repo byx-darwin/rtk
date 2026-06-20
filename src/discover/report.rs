@@ -7,12 +7,14 @@ use crate::hooks::constants::{
 use serde::Serialize;
 use std::path::Path;
 
+use std::fmt::Write;
+
 /// RTK support status for a command.
 #[derive(Debug, Serialize, Clone, Copy, PartialEq, Eq)]
 pub enum RtkStatus {
-    /// Dedicated handler with filtering (e.g., git status → git.rs:run_status())
+    /// Dedicated handler with filtering (e.g., git status → `git.rs:run_status()`)
     Existing,
-    /// Works via external_subcommand passthrough, no filtering (e.g., cargo fmt → Other)
+    /// Works via `external_subcommand` passthrough, no filtering (e.g., cargo fmt → Other)
     Passthrough,
     /// RTK doesn't handle this command at all
     NotSupported,
@@ -61,9 +63,8 @@ impl AgentIntegrationStatus {
             .map(|home| Self::detect_from_home(&home))
             .unwrap_or_default();
         // Copilot is project-scoped (.github/hooks/), unlike the home-based agents.
-        status.copilot_hook_installed = std::env::current_dir()
-            .map(|cwd| Self::copilot_hook_installed_in(&cwd))
-            .unwrap_or(false);
+        status.copilot_hook_installed =
+            std::env::current_dir().is_ok_and(|cwd| Self::copilot_hook_installed_in(&cwd));
         status
     }
 
@@ -127,19 +128,21 @@ pub fn format_text(report: &DiscoverReport, limit: usize, verbose: bool) -> Stri
     out.push_str("RTK Discover -- Savings Opportunities\n");
     out.push_str(&"=".repeat(52));
     out.push('\n');
-    out.push_str(&format!(
-        "Scanned: {} sessions (last {} days), {} Bash commands\n",
+    let _ = writeln!(
+        out,
+        "Scanned: {} sessions (last {} days), {} Bash commands",
         report.sessions_scanned, report.since_days, report.total_commands
-    ));
-    out.push_str(&format!(
-        "Already using RTK: {} commands ({:.1}%)\n",
+    );
+    let _ = writeln!(
+        out,
+        "Already using RTK: {} commands ({:.1}%)",
         report.already_rtk,
         if report.total_commands > 0 {
             report.already_rtk as f64 * 100.0 / report.total_commands as f64
         } else {
             0.0
         }
-    ));
+    );
 
     if report.supported.is_empty() && report.unsupported.is_empty() {
         out.push_str("\nNo missed savings found. RTK usage looks good!\n");
@@ -152,29 +155,32 @@ pub fn format_text(report: &DiscoverReport, limit: usize, verbose: bool) -> Stri
         out.push_str("\nMISSED SAVINGS -- Commands RTK already handles\n");
         out.push_str(&"-".repeat(72));
         out.push('\n');
-        out.push_str(&format!(
-            "{:<24} {:>5}    {:<18} {:<13} {:>12}\n",
+        let _ = writeln!(
+            out,
+            "{:<24} {:>5}    {:<18} {:<13} {:>12}",
             "Command", "Count", "RTK Equivalent", "Status", "Est. Savings"
-        ));
+        );
 
         for entry in report.supported.iter().take(limit) {
-            out.push_str(&format!(
-                "{:<24} {:>5}    {:<18} {:<13} ~{}\n",
+            let _ = writeln!(
+                out,
+                "{:<24} {:>5}    {:<18} {:<13} ~{}",
                 truncate_str(&entry.command, 23),
                 entry.count,
                 entry.rtk_equivalent,
                 entry.rtk_status.as_str(),
                 format_tokens(entry.estimated_savings_tokens),
-            ));
+            );
         }
 
         out.push_str(&"-".repeat(72));
         out.push('\n');
-        out.push_str(&format!(
-            "Total: {} commands -> ~{} saveable\n",
+        let _ = writeln!(
+            out,
+            "Total: {} commands -> ~{} saveable",
             report.total_supported_count(),
             format_tokens(report.total_saveable_tokens()),
-        ));
+        );
     }
 
     // Unhandled
@@ -182,18 +188,16 @@ pub fn format_text(report: &DiscoverReport, limit: usize, verbose: bool) -> Stri
         out.push_str("\nTOP UNHANDLED COMMANDS -- open an issue?\n");
         out.push_str(&"-".repeat(52));
         out.push('\n');
-        out.push_str(&format!(
-            "{:<24} {:>5}    {}\n",
-            "Command", "Count", "Example"
-        ));
+        let _ = writeln!(out, "{:<24} {:>5}    Example", "Command", "Count");
 
         for entry in report.unsupported.iter().take(limit) {
-            out.push_str(&format!(
-                "{:<24} {:>5}    {}\n",
+            let _ = writeln!(
+                out,
+                "{:<24} {:>5}    {}",
                 truncate_str(&entry.base_command, 23),
                 entry.count,
                 truncate_str(&entry.example, 40),
-            ));
+            );
         }
 
         out.push_str(&"-".repeat(52));
@@ -203,15 +207,16 @@ pub fn format_text(report: &DiscoverReport, limit: usize, verbose: bool) -> Stri
 
     // RTK_DISABLED bypass warning
     if report.rtk_disabled_count > 0 {
-        out.push_str(&format!(
+        let _ = write!(
+            out,
             "\nRTK_DISABLED BYPASS -- {} commands ran without filtering\n",
             report.rtk_disabled_count
-        ));
+        );
         out.push_str(&"-".repeat(72));
         out.push('\n');
         out.push_str("These commands used RTK_DISABLED=1 unnecessarily:\n");
         if !report.rtk_disabled_examples.is_empty() {
-            out.push_str(&format!("  {}\n", report.rtk_disabled_examples.join(", ")));
+            let _ = writeln!(out, "  {}", report.rtk_disabled_examples.join(", "));
         }
         out.push_str("-> Remove RTK_DISABLED=1 to recover token savings\n");
     }
@@ -221,7 +226,7 @@ pub fn format_text(report: &DiscoverReport, limit: usize, verbose: bool) -> Stri
     append_agent_notes(&mut out, report.agent_status);
 
     if verbose && report.parse_errors > 0 {
-        out.push_str(&format!("Parse errors skipped: {}\n", report.parse_errors));
+        let _ = writeln!(out, "Parse errors skipped: {}", report.parse_errors);
     }
 
     out
@@ -252,7 +257,7 @@ fn format_tokens(tokens: usize) -> String {
     } else if tokens >= 1_000 {
         format!("{:.1}K tokens", tokens as f64 / 1_000.0)
     } else {
-        format!("{} tokens", tokens)
+        format!("{tokens} tokens")
     }
 }
 
@@ -266,7 +271,7 @@ fn truncate_str(s: &str, max: usize) -> String {
             .take_while(|(i, _)| *i < max.saturating_sub(2))
             .map(|(_, c)| c)
             .collect();
-        format!("{}..", truncated)
+        format!("{truncated}..")
     }
 }
 
@@ -298,13 +303,11 @@ mod tests {
         // "0.3%" must appear; old code would print "0%"
         assert!(
             output.contains("0.3%"),
-            "Expected '0.3%' in output but got:\n{}",
-            output
+            "Expected '0.3%' in output but got:\n{output}"
         );
         assert!(
             !output.contains("(0%)"),
-            "Output must not contain '(0%)' — integer division bug still present:\n{}",
-            output
+            "Output must not contain '(0%)' — integer division bug still present:\n{output}"
         );
     }
 
@@ -369,8 +372,7 @@ mod tests {
 
         assert!(
             output.contains("Hermes plugin is installed"),
-            "Expected Hermes installed note in output but got:\n{}",
-            output
+            "Expected Hermes installed note in output but got:\n{output}"
         );
     }
 
@@ -422,8 +424,7 @@ mod tests {
 
         assert!(
             output.contains("GitHub Copilot sessions are tracked via `rtk gain`"),
-            "Expected Copilot note in output but got:\n{}",
-            output
+            "Expected Copilot note in output but got:\n{output}"
         );
     }
 }

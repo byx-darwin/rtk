@@ -22,12 +22,12 @@ pub fn run(cmd: &str) -> anyhow::Result<()> {
 
     match evaluate(cmd, &excluded, &transparent_prefixes) {
         RewriteOutcome::Allow(rewritten) => {
-            print!("{}", rewritten);
+            print!("{rewritten}");
             let _ = std::io::stdout().flush();
             Ok(())
         }
         RewriteOutcome::Ask(rewritten) => {
-            print!("{}", rewritten);
+            print!("{rewritten}");
             let _ = std::io::stdout().flush();
             std::process::exit(3);
         }
@@ -150,19 +150,19 @@ mod tests {
     ///   2 → deny (let Claude Code handle natively)
     ///   3 → ask (rewrite but omit permissionDecision, forcing user prompt)
     ///
-    /// CRITICAL: PermissionVerdict::Default MUST map to exit 3 (ask), NOT exit 0.
+    /// CRITICAL: `PermissionVerdict::Default` MUST map to exit 3 (ask), NOT exit 0.
     /// If Default were mapped to exit 0, any command without an explicit permission
     /// rule would be auto-allowed — bypassing Claude Code's least-privilege default.
-    /// See: https://github.com/TokenFleet-AI/rtk/issues/1155
+    /// See: <https://github.com/TokenFleet-AI/rtk/issues/1155>
     mod exit_code_protocol {
         use super::registry;
         use crate::hooks::permissions::{check_command_with_rules, PermissionVerdict};
 
         /// Exit code that `run()` returns for each verdict:
         ///   Allow  → 0 (exit Ok(()))
-        ///   Ask    → 3 (process::exit(3))
-        ///   Default→ 3 (process::exit(3)) — grouped with Ask
-        ///   Deny   → 2 (process::exit(2)) — handled before rewrite match
+        ///   Ask    → 3 (`process::exit(3)`)
+        ///   Default→ 3 (`process::exit(3)`) — grouped with Ask
+        ///   Deny   → 2 (`process::exit(2)`) — handled before rewrite match
         fn expected_exit_code(verdict: &PermissionVerdict) -> i32 {
             match verdict {
                 PermissionVerdict::Allow => 0,

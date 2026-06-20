@@ -10,6 +10,8 @@ use serde::Deserialize;
 use std::collections::HashMap;
 use std::ffi::OsString;
 
+use std::fmt::Write;
+
 const GOLANGCI_SUBCOMMANDS: &[&str] = &[
     "cache",
     "completion",
@@ -306,10 +308,7 @@ pub(crate) fn filter_golangci_json(output: &str, version: u32) -> String {
 
     // Build output
     let mut result = String::new();
-    result.push_str(&format!(
-        "golangci-lint: {} issues in {} files\n",
-        total_issues, total_files
-    ));
+    let _ = writeln!(result, "golangci-lint: {total_issues} issues in {total_files} files");
 
     // Show top linters
     let mut linter_counts: Vec<_> = by_linter.iter().collect();
@@ -318,7 +317,7 @@ pub(crate) fn filter_golangci_json(output: &str, version: u32) -> String {
     if !linter_counts.is_empty() {
         result.push_str("Top linters:\n");
         for (linter, count) in linter_counts.iter().take(10) {
-            result.push_str(&format!("  {} ({}x)\n", linter, count));
+            let _ = writeln!(result, "  {linter} ({count}x)");
         }
         result.push('\n');
     }
@@ -328,7 +327,7 @@ pub(crate) fn filter_golangci_json(output: &str, version: u32) -> String {
     result.push_str("Top files:\n");
     for (file, count) in file_counts.iter().take(MAX_GOLANGCI_FILES) {
         let short_path = compact_path(file);
-        result.push_str(&format!("  {} ({} issues)\n", short_path, count));
+        let _ = writeln!(result, "  {short_path} ({count} issues)");
 
         // Show top 3 linters in this file
         let mut file_linters: HashMap<String, Vec<&Issue>> = HashMap::new();
@@ -343,7 +342,7 @@ pub(crate) fn filter_golangci_json(output: &str, version: u32) -> String {
         file_linter_counts.sort_by_key(|b| std::cmp::Reverse(b.1.len()));
 
         for (linter, linter_issues) in file_linter_counts.iter().take(3) {
-            result.push_str(&format!("    {} ({})\n", linter, linter_issues.len()));
+            let _ = writeln!(result, "    {} ({})", linter, linter_issues.len());
 
             // v2 only: show first source line for this linter-file group
             if version >= 2 {
@@ -354,7 +353,7 @@ pub(crate) fn filter_golangci_json(output: &str, version: u32) -> String {
                             Some((i, _)) => &trimmed[..i],
                             None => trimmed,
                         };
-                        result.push_str(&format!("      → {}\n", display));
+                        let _ = writeln!(result, "      → {display}");
                     }
                 }
             }
@@ -362,10 +361,8 @@ pub(crate) fn filter_golangci_json(output: &str, version: u32) -> String {
     }
 
     if file_counts.len() > MAX_GOLANGCI_FILES {
-        result.push_str(&format!(
-            "\n... +{} more files\n",
-            file_counts.len() - MAX_GOLANGCI_FILES
-        ));
+        let _ = write!(result, "\n... +{} more files\n",
+file_counts.len() - MAX_GOLANGCI_FILES);
     }
 
     result.trim().to_string()
@@ -653,12 +650,11 @@ mod tests {
       "FromLinter": "lll",
       "Text": "line too long",
       "Severity": "",
-      "SourceLines": ["{}"],
+      "SourceLines": ["{long_line}"],
       "Pos": {{"Filename": "main.go", "Line": 1, "Column": 1, "Offset": 0}}
     }}
   ]
-}}"#,
-            long_line
+}}"#
         );
         let result = filter_golangci_json(&output, 2);
         // Content truncated at 80 chars; prefix "      → " = 10 bytes (6 spaces + 3-byte arrow + space)
@@ -681,12 +677,11 @@ mod tests {
       "FromLinter": "lll",
       "Text": "line too long",
       "Severity": "",
-      "SourceLines": ["{}"],
+      "SourceLines": ["{long_line}"],
       "Pos": {{"Filename": "main.go", "Line": 1, "Column": 1, "Offset": 0}}
     }}
   ]
-}}"#,
-            long_line
+}}"#
         );
         // Should not panic and output should be ≤ 80 chars
         let result = filter_golangci_json(&output, 2);
@@ -715,9 +710,7 @@ mod tests {
 
         assert!(
             savings >= 60.0,
-            "Expected ≥60% token savings, got {:.1}%\nFiltered output:\n{}",
-            savings,
-            filtered
+            "Expected ≥60% token savings, got {savings:.1}%\nFiltered output:\n{filtered}"
         );
     }
 }

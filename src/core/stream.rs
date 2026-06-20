@@ -45,7 +45,7 @@ impl<H: BlockHandler> BlockStreamFilter<H> {
         let block = self.current_block.join("\n");
         self.current_block.clear();
         self.blocks_emitted += 1;
-        Some(format!("{}\n", block))
+        Some(format!("{block}\n"))
     }
 }
 
@@ -116,7 +116,7 @@ impl<H: LineHandler> StreamFilter for LineStreamFilter<H> {
             return None;
         }
         self.handler.observe_line(line);
-        Some(format!("{}\n", line))
+        Some(format!("{line}\n"))
     }
 
     fn flush(&mut self) -> String {
@@ -140,9 +140,8 @@ pub struct RegexBlockFilter {
 impl RegexBlockFilter {
     pub fn new(tool_name: &str, start_pattern: &str) -> Self {
         Self {
-            start_re: Regex::new(start_pattern).unwrap_or_else(|e| {
-                panic!("RegexBlockFilter: bad pattern '{}': {}", start_pattern, e)
-            }),
+            start_re: Regex::new(start_pattern)
+                .unwrap_or_else(|e| panic!("RegexBlockFilter: bad pattern '{start_pattern}': {e}")),
             skip_prefixes: Vec::new(),
             tool_name: tool_name.to_string(),
             block_count: 0,
@@ -156,7 +155,7 @@ impl RegexBlockFilter {
 
     pub fn skip_prefixes(mut self, prefixes: &[&str]) -> Self {
         self.skip_prefixes
-            .extend(prefixes.iter().map(|s| s.to_string()));
+            .extend(prefixes.iter().map(std::string::ToString::to_string));
         self
     }
 }
@@ -303,14 +302,14 @@ pub fn run_streaming(
                     .map_while(Result::ok)
                 {
                     if let Some(out) = filter.feed_line(&line) {
-                        if writeln!(writer, "{}", out).is_err() {
+                        if writeln!(writer, "{out}").is_err() {
                             break;
                         }
                     }
                 }
                 let tail = filter.flush();
                 if !tail.is_empty() {
-                    write!(writer, "{}", tail).ok();
+                    write!(writer, "{tail}").ok();
                 }
             }))
         }
@@ -389,7 +388,7 @@ pub fn run_streaming(
                 if let Some(output) = filter.feed_line(&line) {
                     filtered.push_str(&output);
                     let dest: &mut dyn Write = if is_stderr { &mut err_out } else { &mut out };
-                    match write!(dest, "{}", output) {
+                    match write!(dest, "{output}") {
                         Err(e) if e.kind() == io::ErrorKind::BrokenPipe => break,
                         Err(e) => return Err(e.into()),
                         Ok(_) => {}
@@ -403,7 +402,7 @@ pub fn run_streaming(
             } else {
                 &mut out
             };
-            match write!(flush_dest, "{}", tail) {
+            match write!(flush_dest, "{tail}") {
                 Err(e) if e.kind() == io::ErrorKind::BrokenPipe => {}
                 Err(e) => return Err(e.into()),
                 Ok(_) => {}
@@ -454,7 +453,7 @@ pub fn run_streaming(
                         eprintln!("[rtk] warning: filter panicked — passing through raw output");
                         raw_stdout.clone()
                     });
-                    match write!(out, "{}", filtered) {
+                    match write!(out, "{filtered}") {
                         Err(e) if e.kind() == io::ErrorKind::BrokenPipe => {}
                         Err(e) => return Err(e.into()),
                         Ok(_) => {}
@@ -478,7 +477,7 @@ pub fn run_streaming(
         }
 
         raw_stderr = stderr_thread.join().unwrap_or_else(|e| {
-            eprintln!("[rtk] warning: stderr reader thread panicked: {:?}", e);
+            eprintln!("[rtk] warning: stderr reader thread panicked: {e:?}");
             String::new()
         });
     }
@@ -488,7 +487,7 @@ pub fn run_streaming(
 
     let status = child.0.wait().context("Failed to wait for child")?;
     let exit_code = status_to_exit_code(status);
-    let raw = format!("{}{}", raw_stdout, raw_stderr);
+    let raw = format!("{raw_stdout}{raw_stderr}");
 
     if let Some(mut f) = saved_filter {
         if let Some(post) = f.on_exit(exit_code, &raw) {
@@ -498,7 +497,7 @@ pub fn run_streaming(
             } else {
                 Box::new(io::stdout().lock())
             };
-            match write!(dest, "{}", post) {
+            match write!(dest, "{post}") {
                 Err(e) if e.kind() == io::ErrorKind::BrokenPipe => {}
                 Err(e) => return Err(e.into()),
                 Ok(_) => {}
@@ -692,7 +691,7 @@ pub(crate) mod tests {
             if l == "b" {
                 None
             } else {
-                Some(format!("{}\n", l))
+                Some(format!("{l}\n"))
             }
         });
         let result = run_streaming(
@@ -877,14 +876,10 @@ pub(crate) mod tests {
         let mut f = BlockStreamFilter::new(TestHandler);
         let input = "SKIP noise\nERROR first\n  detail1\nnon-block\nERROR second\n  detail2\n";
         let result = run_block_filter(&mut f, input, 0);
-        assert!(result.contains("ERROR first\n  detail1"), "got: {}", result);
-        assert!(
-            result.contains("ERROR second\n  detail2"),
-            "got: {}",
-            result
-        );
-        assert!(!result.contains("SKIP"), "got: {}", result);
-        assert!(result.ends_with("DONE\n"), "got: {}", result);
+        assert!(result.contains("ERROR first\n  detail1"), "got: {result}");
+        assert!(result.contains("ERROR second\n  detail2"), "got: {result}");
+        assert!(!result.contains("SKIP"), "got: {result}");
+        assert!(result.ends_with("DONE\n"), "got: {result}");
     }
 
     #[test]
@@ -902,19 +897,13 @@ pub(crate) mod tests {
         let result = run_block_filter(&mut f, input, 1);
         assert!(
             result.contains("error[E0308]: mismatched types\n  expected `u32`"),
-            "got: {}",
-            result
+            "got: {result}"
         );
         assert!(
             result.contains("error[E0599]: no method\n  help: try"),
-            "got: {}",
-            result
+            "got: {result}"
         );
-        assert!(
-            result.contains("test: 2 blocks in output"),
-            "got: {}",
-            result
-        );
+        assert!(result.contains("test: 2 blocks in output"), "got: {result}");
     }
 
     #[test]
@@ -923,8 +912,8 @@ pub(crate) mod tests {
         let mut f = BlockStreamFilter::new(handler);
         let input = "warning: unused var\nerror: bad type\n  detail\nwarning: dead code\n";
         let result = run_block_filter(&mut f, input, 1);
-        assert!(result.contains("error: bad type"), "got: {}", result);
-        assert!(!result.contains("warning:"), "got: {}", result);
+        assert!(result.contains("error: bad type"), "got: {result}");
+        assert!(!result.contains("warning:"), "got: {result}");
     }
 
     #[test]
@@ -943,10 +932,9 @@ pub(crate) mod tests {
         let result = run_block_filter(&mut f, input, 1);
         assert!(
             result.contains("ERR space indent\n  two spaces\n\ttab indent"),
-            "got: {}",
-            result
+            "got: {result}"
         );
-        assert!(!result.contains("non-indent"), "got: {}", result);
+        assert!(!result.contains("non-indent"), "got: {result}");
     }
 
     #[test]
@@ -956,14 +944,10 @@ pub(crate) mod tests {
         let mut f = BlockStreamFilter::new(handler);
         let input = "note: see docs\nwarning: unused\nhelp: try this\nerror: fatal\n  details\n";
         let result = run_block_filter(&mut f, input, 1);
-        assert!(!result.contains("note:"), "got: {}", result);
-        assert!(!result.contains("warning:"), "got: {}", result);
-        assert!(!result.contains("help:"), "got: {}", result);
-        assert!(
-            result.contains("error: fatal\n  details"),
-            "got: {}",
-            result
-        );
+        assert!(!result.contains("note:"), "got: {result}");
+        assert!(!result.contains("warning:"), "got: {result}");
+        assert!(!result.contains("help:"), "got: {result}");
+        assert!(result.contains("error: fatal\n  details"), "got: {result}");
     }
 
     #[cfg(not(windows))]
@@ -1087,7 +1071,7 @@ pub(crate) mod tests {
         let mut f = LineStreamFilter::new(handler);
         let input = "NOISE: progress 10%\nkeep me\nNOISE: progress 90%\nalso keep\n";
         let result = run_line_filter(&mut f, input, 0);
-        assert!(!result.contains("NOISE:"), "got: {}", result);
+        assert!(!result.contains("NOISE:"), "got: {result}");
         assert!(result.contains("keep me\n"));
         assert!(result.contains("also keep\n"));
         assert!(result.contains("demo: 2 kept, exit=0\n"));
@@ -1102,7 +1086,7 @@ pub(crate) mod tests {
         };
         let mut f = LineStreamFilter::new(handler);
         let result = run_line_filter(&mut f, "one\n", 42);
-        assert!(result.contains("exit=42"), "got: {}", result);
+        assert!(result.contains("exit=42"), "got: {result}");
     }
 
     #[test]
@@ -1115,6 +1099,6 @@ pub(crate) mod tests {
         let mut f = LineStreamFilter::new(handler);
         let result = run_line_filter(&mut f, "DROP a\nDROP b\nkeep\n", 0);
         // Only "keep" was observed, so summary says "1 kept"
-        assert!(result.contains("demo: 1 kept"), "got: {}", result);
+        assert!(result.contains("demo: 1 kept"), "got: {result}");
     }
 }

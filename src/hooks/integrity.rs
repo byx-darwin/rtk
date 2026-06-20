@@ -1,6 +1,6 @@
 //! Detects if someone tampered with the installed hook file.
 //!
-//! RTK installs a PreToolUse hook (`rtk-rewrite.sh`) that auto-approves
+//! RTK installs a `PreToolUse` hook (`rtk-rewrite.sh`) that auto-approves
 //! rewritten commands with `permissionDecision: "allow"`. Because this
 //! hook bypasses Claude Code's permission prompts, any unauthorized
 //! modification represents a command injection vector.
@@ -83,7 +83,7 @@ pub fn store_hash(hook_path: &Path) -> Result<()> {
         .and_then(|n| n.to_str())
         .unwrap_or(REWRITE_HOOK_FILE);
 
-    let content = format!("{}  {}\n", hash, filename);
+    let content = format!("{hash}  {filename}\n");
 
     // If hash file exists and is read-only, make it writable first
     #[cfg(unix)]
@@ -230,14 +230,14 @@ pub fn run_verify(verbose: u8) -> Result<()> {
         IntegrityStatus::Verified => {
             let hash = compute_hash(&hook_path)?;
             println!("PASS  hook integrity verified");
-            println!("      sha256:{}", hash);
+            println!("      sha256:{hash}");
             println!("      {}", hook_path.display());
         }
         IntegrityStatus::Tampered { expected, actual } => {
             eprintln!("FAIL  hook integrity check FAILED");
             eprintln!();
-            eprintln!("  Expected: {}", expected);
-            eprintln!("  Actual:   {}", actual);
+            eprintln!("  Expected: {expected}");
+            eprintln!("  Actual:   {actual}");
             eprintln!();
             eprintln!("  The hook file has been modified outside of `rtk init`.");
             eprintln!("  This could indicate tampering or a manual edit.");
@@ -384,7 +384,7 @@ mod tests {
                 assert_eq!(expected.len(), 64);
                 assert_eq!(actual.len(), 64);
             }
-            other => panic!("Expected Tampered, got {:?}", other),
+            other => panic!("Expected Tampered, got {other:?}"),
         }
     }
 

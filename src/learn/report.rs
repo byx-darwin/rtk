@@ -6,6 +6,8 @@ use std::collections::HashMap;
 use std::fs;
 use std::path::Path;
 
+use std::fmt::Write;
+
 pub fn format_console_report(
     rules: &[CorrectionRule],
     total_corrections: usize,
@@ -14,13 +16,14 @@ pub fn format_console_report(
 ) -> String {
     let mut output = String::new();
 
-    output.push_str(&format!(
-        "RTK Learn -- {} rules from {} corrections ({} sessions, {} days)\n",
+    let _ = writeln!(
+        output,
+        "RTK Learn -- {} rules from {} corrections ({} sessions, {} days)",
         rules.len(),
         total_corrections,
         sessions,
         days
-    ));
+    );
 
     if rules.is_empty() {
         output.push_str("\nNo CLI corrections detected.\n");
@@ -36,15 +39,16 @@ pub fn format_console_report(
             "     ".to_string()
         };
 
-        output.push_str(&format!(
-            "{}{}  →  {}\n",
+        let _ = writeln!(
+            output,
+            "{}{}  →  {}",
             count_marker, rule.wrong_pattern, rule.right_pattern
-        ));
+        );
 
         // Show error snippet (first line only)
         let error_line = rule.example_error.lines().next().unwrap_or("").trim();
         if !error_line.is_empty() {
-            output.push_str(&format!("     Error: {}\n", error_line));
+            let _ = writeln!(output, "     Error: {error_line}");
         }
     }
 
@@ -87,7 +91,7 @@ pub fn write_rules_file(rules: &[CorrectionRule], path: &str) -> Result<()> {
 
         // Capitalize first letter for section header
         let section_header = capitalize_first(&base_cmd);
-        content.push_str(&format!("## {}\n", section_header));
+        let _ = writeln!(content, "## {section_header}");
 
         for rule in rules_for_cmd {
             let occurrence_note = if rule.occurrences > 1 {
@@ -96,10 +100,11 @@ pub fn write_rules_file(rules: &[CorrectionRule], path: &str) -> Result<()> {
                 String::new()
             };
 
-            content.push_str(&format!(
-                "- Use `{}` not `{}`{}\n",
+            let _ = writeln!(
+                content,
+                "- Use `{}` not `{}`{}",
                 rule.right_pattern, rule.wrong_pattern, occurrence_note
-            ));
+            );
         }
 
         content.push('\n');

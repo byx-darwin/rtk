@@ -50,7 +50,7 @@ pub fn run(args: &[String], verbose: u8) -> Result<i32> {
         } else {
             stderr_str.trim().to_string()
         };
-        eprintln!("FAILED: curl {}", msg);
+        eprintln!("FAILED: curl {msg}");
         return Ok(exit_code);
     }
 
@@ -78,7 +78,7 @@ pub fn run(args: &[String], verbose: u8) -> Result<i32> {
 
     println!("{}", filtered.content);
     if let Some(hint) = &filtered.tee_hint {
-        println!("{}", hint);
+        println!("{hint}");
     }
 
     timer.track(
@@ -208,7 +208,7 @@ mod tests {
     #[test]
     fn test_filter_curl_large_json_object_passthrough() {
         let payload = "x".repeat(600);
-        let json = format!(r#"{{"data":"{}"}}"#, payload);
+        let json = format!(r#"{{"data":"{payload}"}}"#);
         let result = filter_curl_output(&json, true);
         assert!(!result.content.contains("bytes total"));
         assert!(result.content.starts_with('{'));
@@ -219,10 +219,10 @@ mod tests {
     #[test]
     fn test_filter_curl_large_json_array_passthrough() {
         let body = (0..50)
-            .map(|i| format!(r#"{{"id":{},"name":"item-{:04}"}}"#, i, i))
+            .map(|i| format!(r#"{{"id":{i},"name":"item-{i:04}"}}"#))
             .collect::<Vec<_>>()
             .join(",");
-        let json = format!("[{}]", body);
+        let json = format!("[{body}]");
         assert!(
             json.len() >= MAX_RESPONSE_SIZE,
             "fixture must exceed cap, got {}",
@@ -238,7 +238,7 @@ mod tests {
     fn test_filter_curl_large_json_bare_string_passthrough() {
         // Bare top-level JSON string — e.g. an /api/token endpoint returning "<long-token>".
         let token = "z".repeat(800);
-        let json = format!(r#""{}""#, token);
+        let json = format!(r#""{token}""#);
         let result = filter_curl_output(&json, true);
         assert!(!result.content.contains("bytes total"));
         assert!(result.content.starts_with('"'));
@@ -259,7 +259,7 @@ mod tests {
     #[test]
     fn test_filter_curl_pipe_no_truncation_for_json() {
         let payload = "y".repeat(600);
-        let json = format!(r#"{{"data":"{}"}}"#, payload);
+        let json = format!(r#"{{"data":"{payload}"}}"#);
         let result = filter_curl_output(&json, false);
         assert!(!result.content.contains("bytes total"));
         assert!(result.content.ends_with('}'));
@@ -275,7 +275,7 @@ mod tests {
         let pipe_result = filter_curl_output(&pipe_payload, false);
         assert!(matches!(pipe_result.content, Cow::Borrowed(_)));
 
-        let json_payload = format!(r#"[{}]"#, "1,".repeat(300));
+        let json_payload = format!(r"[{}]", "1,".repeat(300));
         let json_result = filter_curl_output(&json_payload, true);
         assert!(matches!(json_result.content, Cow::Borrowed(_)));
     }

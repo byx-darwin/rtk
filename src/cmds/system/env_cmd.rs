@@ -74,13 +74,13 @@ pub fn run(filter: Option<&str>, show_all: bool, verbose: u8) -> Result<()> {
                 println!("  PATH ({} entries):", paths.len());
                 const MAX_PATH_ENTRIES: usize = CAP_WARNINGS;
                 for p in paths.iter().take(MAX_PATH_ENTRIES) {
-                    println!("    {}", p);
+                    println!("    {p}");
                 }
                 if paths.len() > MAX_PATH_ENTRIES {
                     println!("    ... +{} more", paths.len() - MAX_PATH_ENTRIES);
                 }
             } else {
-                println!("  {}={}", k, v);
+                println!("  {k}={v}");
             }
         }
     }
@@ -88,21 +88,21 @@ pub fn run(filter: Option<&str>, show_all: bool, verbose: u8) -> Result<()> {
     if !lang_vars.is_empty() {
         println!("\nLanguage/Runtime:");
         for (k, v) in &lang_vars {
-            println!("  {}={}", k, v);
+            println!("  {k}={v}");
         }
     }
 
     if !cloud_vars.is_empty() {
         println!("\nCloud/Services:");
         for (k, v) in &cloud_vars {
-            println!("  {}={}", k, v);
+            println!("  {k}={v}");
         }
     }
 
     if !tool_vars.is_empty() {
         println!("\nTools:");
         for (k, v) in &tool_vars {
-            println!("  {}={}", k, v);
+            println!("  {k}={v}");
         }
     }
 
@@ -110,7 +110,7 @@ pub fn run(filter: Option<&str>, show_all: bool, verbose: u8) -> Result<()> {
         const MAX_OTHER_VARS: usize = CAP_LIST;
         println!("\nOther:");
         for (k, v) in other_vars.iter().take(MAX_OTHER_VARS) {
-            println!("  {}={}", k, v);
+            println!("  {k}={v}");
         }
         if other_vars.len() > MAX_OTHER_VARS {
             println!("  ... +{} more", other_vars.len() - MAX_OTHER_VARS);
@@ -124,14 +124,14 @@ pub fn run(filter: Option<&str>, show_all: bool, verbose: u8) -> Result<()> {
         + tool_vars.len()
         + other_vars.len().min(20);
     if filter.is_none() {
-        println!("\nTotal: {} vars (showing {} relevant)", total, shown);
+        println!("\nTotal: {total} vars (showing {shown} relevant)");
     }
 
     let raw: String = vars.iter().fold(String::new(), |mut output, (k, v)| {
-        let _ = writeln!(output, "{}={}", k, v);
+        let _ = writeln!(output, "{k}={v}");
         output
     });
-    let rtk = format!("{} vars -> {} shown", total, shown);
+    let rtk = format!("{total} vars -> {shown} shown");
     timer.track("env", "rtk env", &raw, &rtk);
     Ok(())
 }
@@ -159,7 +159,7 @@ fn mask_value(value: &str) -> String {
     } else {
         let prefix: String = chars[..2].iter().collect();
         let suffix: String = chars[chars.len() - 2..].iter().collect();
-        format!("{}****{}", prefix, suffix)
+        format!("{prefix}****{suffix}")
     }
 }
 

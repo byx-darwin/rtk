@@ -1,3 +1,11 @@
+#![allow(
+    clippy::cast_precision_loss,
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_sign_loss,
+    clippy::cast_lossless
+)]
+
 mod analytics;
 mod cmds;
 mod core;
@@ -72,7 +80,7 @@ struct Cli {
     #[arg(long, global = true)]
     ultra_compact: bool,
 
-    /// Set SKIP_ENV_VALIDATION=1 for child processes (Next.js, tsc, lint, prisma)
+    /// Set `SKIP_ENV_VALIDATION=1` for child processes (Next.js, tsc, lint, prisma)
     #[arg(long = "skip-env", global = true)]
     skip_env: bool,
 }
@@ -195,7 +203,7 @@ enum Commands {
         args: Vec<String>,
     },
 
-    /// PostgreSQL client with compact output (strip borders, compress tables)
+    /// `PostgreSQL` client with compact output (strip borders, compress tables)
     #[command(disable_help_flag = true)]
     Psql {
         /// psql arguments
@@ -327,7 +335,7 @@ enum Commands {
         #[arg(short, long)]
         global: bool,
 
-        /// Install OpenCode plugin (in addition to Claude Code)
+        /// Install `OpenCode` plugin (in addition to Claude Code)
         #[arg(long)]
         opencode: bool,
 
@@ -497,7 +505,7 @@ enum Commands {
         args: Vec<String>,
     },
 
-    /// ESLint with grouped rule violations
+    /// `ESLint` with grouped rule violations
     Lint {
         /// Linter arguments
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
@@ -681,16 +689,16 @@ enum Commands {
         args: Vec<String>,
     },
 
-    /// RuboCop linter with compact output (Ruby)
+    /// `RuboCop` linter with compact output (Ruby)
     Rubocop {
-        /// RuboCop arguments (e.g., --auto-correct, -A)
+        /// `RuboCop` arguments (e.g., --auto-correct, -A)
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
     },
 
-    /// RSpec test runner with compact output (Rails/Ruby)
+    /// `RSpec` test runner with compact output (Rails/Ruby)
     Rspec {
-        /// RSpec arguments (e.g., spec/models, --tag focus)
+        /// `RSpec` arguments (e.g., spec/models, --tag focus)
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
     },
@@ -733,12 +741,12 @@ enum Commands {
     /// Apache Maven wrapper with compact output (test, integration-test, compile, package, install, verify, deploy)
     #[command(name = "mvn")]
     Mvn {
-        /// Maven goals and arguments (e.g., clean install, -DskipTests test, -X)
+        /// Maven goals and arguments (e.g., clean install, -`DskipTests` test, -X)
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
     },
 
-    /// Show hook rewrite audit metrics (requires RTK_HOOK_AUDIT=1)
+    /// Show hook rewrite audit metrics (requires `RTK_HOOK_AUDIT=1`)
     #[command(name = "hook-audit")]
     HookAudit {
         /// Show entries from last N days (0 = all time)
@@ -769,11 +777,11 @@ enum Commands {
 
 #[derive(Debug, Subcommand)]
 enum HookCommands {
-    /// Process Claude Code PreToolUse hook (reads JSON from stdin)
+    /// Process Claude Code `PreToolUse` hook (reads JSON from stdin)
     Claude,
     /// Process Cursor Agent hook (reads JSON from stdin)
     Cursor,
-    /// Process Gemini CLI BeforeTool hook (reads JSON from stdin)
+    /// Process Gemini CLI `BeforeTool` hook (reads JSON from stdin)
     Gemini,
     /// Process Copilot preToolUse hook (VS Code + Copilot CLI, reads JSON from stdin)
     Copilot,
@@ -1179,7 +1187,7 @@ fn run_fallback(parse_error: clap::Error) -> Result<i32> {
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_else(|| args[0].clone());
         std::iter::once(base.as_str())
-            .chain(args[1..].iter().map(|s| s.as_str()))
+            .chain(args[1..].iter().map(std::string::String::as_str))
             .collect::<Vec<_>>()
             .join(" ")
     };
@@ -1217,7 +1225,7 @@ fn run_fallback(parse_error: clap::Error) -> Result<i32> {
                 // Merge stderr into the text to filter when filter_stderr is enabled;
                 // otherwise emit stderr directly so it is always visible.
                 let combined_raw = if filter.filter_stderr {
-                    format!("{}{}", stdout_raw, stderr_raw)
+                    format!("{stdout_raw}{stderr_raw}")
                 } else {
                     stdout_raw.to_string()
                 };
@@ -1229,14 +1237,14 @@ fn run_fallback(parse_error: clap::Error) -> Result<i32> {
                 };
 
                 let filtered = core::toml_filter::apply_filter(filter, &combined_raw);
-                println!("{}", filtered);
+                println!("{filtered}");
                 if let Some(hint) = tee_hint {
-                    println!("{}", hint);
+                    println!("{hint}");
                 }
 
                 timer.track(
                     &raw_command,
-                    &format!("rtk:toml {}", raw_command),
+                    &format!("rtk:toml {raw_command}"),
                     &combined_raw,
                     &filtered,
                 );
@@ -1247,7 +1255,7 @@ fn run_fallback(parse_error: clap::Error) -> Result<i32> {
             Err(e) => {
                 // Command not found — same behaviour as no-TOML path
                 core::tracking::record_parse_failure_silent(&raw_command, &error_message, false);
-                eprintln!("[rtk: {}]", e);
+                eprintln!("[rtk: {e}]");
                 Ok(127)
             }
         }
@@ -1262,7 +1270,7 @@ fn run_fallback(parse_error: clap::Error) -> Result<i32> {
 
         match status {
             Ok(s) => {
-                timer.track_passthrough(&raw_command, &format!("rtk fallback: {}", raw_command));
+                timer.track_passthrough(&raw_command, &format!("rtk fallback: {raw_command}"));
 
                 core::tracking::record_parse_failure_silent(&raw_command, &error_message, true);
 
@@ -1271,7 +1279,7 @@ fn run_fallback(parse_error: clap::Error) -> Result<i32> {
             Err(e) => {
                 core::tracking::record_parse_failure_silent(&raw_command, &error_message, false);
                 // Command not found or other OS error — single message, no duplicate Clap error
-                eprintln!("[rtk: {}]", e);
+                eprintln!("[rtk: {e}]");
                 Ok(127)
             }
         }
@@ -1325,16 +1333,16 @@ fn shell_split(input: &str) -> Vec<String> {
 fn merge_pnpm_args(filters: &[String], args: &[String]) -> Vec<String> {
     filters
         .iter()
-        .map(|filter| format!("--filter={}", filter))
+        .map(|filter| format!("--filter={filter}"))
         .chain(args.iter().cloned())
         .collect()
 }
 
-/// Merge pnpm global filters args with other ones, using OsString for passthrough compatibility
+/// Merge pnpm global filters args with other ones, using `OsString` for passthrough compatibility
 fn merge_pnpm_args_os(filters: &[String], args: &[OsString]) -> Vec<OsString> {
     filters
         .iter()
-        .map(|filter| OsString::from(format!("--filter={}", filter)))
+        .map(|filter| OsString::from(format!("--filter={filter}")))
         .chain(args.iter().cloned())
         .collect()
 }
@@ -1351,8 +1359,7 @@ fn validate_pnpm_filters(filters: &[String], command: &PnpmCommands) -> Option<S
                     _ => unreachable!(),
                 };
                 let msg = format!(
-                    "[rtk] warning: --filter is not yet supported for pnpm {}, filters preceding the subcommand will be ignored",
-                    cmd_name
+                    "[rtk] warning: --filter is not yet supported for pnpm {cmd_name}, filters preceding the subcommand will be ignored"
                 );
                 return Some(msg);
             }
@@ -1377,7 +1384,7 @@ fn main() {
     let code = match run_cli() {
         Ok(code) => code,
         Err(e) => {
-            eprintln!("rtk: {:#}", e);
+            eprintln!("rtk: {e:#}");
             1
         }
     };
@@ -1640,7 +1647,7 @@ fn run_cli() -> Result<i32> {
         Commands::Pnpm { filter, command } => {
             // Warns user if filters are used with unsupported subcommands like typecheck
             if let Some(warning) = validate_pnpm_filters(&filter, &command) {
-                eprintln!("{}", warning);
+                eprintln!("{warning}");
             }
 
             match command {
@@ -2136,8 +2143,8 @@ fn run_cli() -> Result<i32> {
                                 let status = cmd.status().context("Failed to run npx prisma")?;
                                 let args_str = args.join(" ");
                                 timer.track_passthrough(
-                                    &format!("npx {}", args_str),
-                                    &format!("rtk npx {} (passthrough)", args_str),
+                                    &format!("npx {args_str}"),
+                                    &format!("rtk npx {args_str} (passthrough)"),
                                 );
                                 core::utils::exit_code_from_status(&status, "npx prisma")
                             }
@@ -2226,11 +2233,11 @@ fn run_cli() -> Result<i32> {
                     .unwrap_or_default();
                 match rewrite_command(&raw, &excluded, &transparent_prefixes) {
                     Some(rewritten) => {
-                        println!("{}", rewritten);
+                        println!("{rewritten}");
                         0
                     }
                     None => {
-                        eprintln!("No rewrite for: {}", raw);
+                        eprintln!("No rewrite for: {raw}");
                         1
                     }
                 }
@@ -2267,7 +2274,7 @@ fn run_cli() -> Result<i32> {
                     .arg(flag)
                     .arg(&raw)
                     .status()
-                    .with_context(|| format!("Failed to execute: {}", raw))?;
+                    .with_context(|| format!("Failed to execute: {raw}"))?;
                 status.code().unwrap_or(1)
             }
         }
@@ -2359,7 +2366,7 @@ fn run_cli() -> Result<i32> {
                     .stdout(Stdio::piped())
                     .stderr(Stdio::piped())
                     .spawn()
-                    .context(format!("Failed to execute command: {}", cmd_name))?,
+                    .context(format!("Failed to execute command: {cmd_name}"))?,
             ));
 
             // Store child PID for signal handler before anything can fail
@@ -2428,7 +2435,7 @@ fn run_cli() -> Result<i32> {
                 .take()
                 .context("Child process missing")?
                 .wait()
-                .context(format!("Failed waiting for command: {}", cmd_name))?;
+                .context(format!("Failed waiting for command: {cmd_name}"))?;
 
             let stdout_bytes = stdout_handle
                 .join()
@@ -2439,7 +2446,7 @@ fn run_cli() -> Result<i32> {
 
             let stdout = String::from_utf8_lossy(&stdout_bytes);
             let stderr = String::from_utf8_lossy(&stderr_bytes);
-            let full_output = format!("{}{}", stdout, stderr);
+            let full_output = format!("{stdout}{stderr}");
 
             // Track usage (input = output since no filtering)
             timer.track(
@@ -2826,8 +2833,7 @@ mod tests {
             let result = Cli::try_parse_from(["rtk", cmd, "--nonexistent-flag-xyz"]);
             assert!(
                 result.is_err(),
-                "Meta-command '{}' with bad flag should fail to parse",
-                cmd
+                "Meta-command '{cmd}' with bad flag should fail to parse"
             );
         }
     }
@@ -2899,9 +2905,8 @@ mod tests {
 
         assert!(
             unclassified.is_empty(),
-            "unclassified subcommand(s) {:?}: add to RTK_META_COMMANDS (no system \
-             binary) or PASSTHROUGH (wraps a real tool)",
-            unclassified
+            "unclassified subcommand(s) {unclassified:?}: add to RTK_META_COMMANDS (no system \
+             binary) or PASSTHROUGH (wraps a real tool)"
         );
     }
 
@@ -3012,8 +3017,7 @@ mod tests {
             let result = Cli::try_parse_from(args.iter());
             assert!(
                 result.is_ok(),
-                "Meta-command {:?} should parse successfully",
-                args
+                "Meta-command {args:?} should parse successfully"
             );
         }
     }
@@ -3182,8 +3186,7 @@ mod tests {
             } => {
                 assert!(
                     args.contains(&"-u".to_string()),
-                    "-u must be forwarded to git push, got: {:?}",
-                    args
+                    "-u must be forwarded to git push, got: {args:?}"
                 );
             }
             _ => panic!("Expected Git Push command"),
@@ -3262,8 +3265,7 @@ mod tests {
             .join("rtk");
         assert!(
             bin_path.exists(),
-            "Debug binary not found at {:?} - run `cargo build` first",
-            bin_path
+            "Debug binary not found at {bin_path:?} - run `cargo build` first"
         );
 
         let mut child = std::process::Command::new(&bin_path)

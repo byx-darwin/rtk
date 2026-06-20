@@ -36,11 +36,11 @@ fn run_status() -> Result<()> {
     let env_override = std::env::var("RTK_TELEMETRY_DISABLED").unwrap_or_default() == "1";
 
     println!("Telemetry status:");
-    println!("  consent:       {}", consent_str);
+    println!("  consent:       {consent_str}");
     if let Some(date) = &config.telemetry.consent_date {
-        println!("  consent date:  {}", date);
+        println!("  consent date:  {date}");
     }
-    println!("  enabled:       {}", enabled_str);
+    println!("  enabled:       {enabled_str}");
     if env_override {
         println!("  env override:  RTK_TELEMETRY_DISABLED=1 (blocked)");
     }
@@ -147,9 +147,9 @@ fn run_forget() -> Result<()> {
                 println!("Erasure request sent to server.");
             }
             Err(e) => {
-                eprintln!("rtk: could not reach server: {}", e);
+                eprintln!("rtk: could not reach server: {e}");
                 eprintln!("  To complete erasure, email contact@rtk-ai.app");
-                eprintln!("  with your device hash: {}", hash);
+                eprintln!("  with your device hash: {hash}");
             }
         }
     }
@@ -161,7 +161,7 @@ fn run_forget() -> Result<()> {
 fn send_erasure_request(device_hash: &str) -> Result<()> {
     let url = option_env!("RTK_TELEMETRY_URL");
     let url = match url {
-        Some(u) => format!("{}/erasure", u),
+        Some(u) => format!("{u}/erasure"),
         None => anyhow::bail!("no telemetry endpoint configured"),
     };
 

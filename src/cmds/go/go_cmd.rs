@@ -10,6 +10,8 @@ use serde::Deserialize;
 use std::collections::HashMap;
 use std::ffi::OsString;
 
+use std::fmt::Write;
+
 #[derive(Debug, Deserialize)]
 #[allow(dead_code)]
 struct GoTestEvent {
@@ -145,23 +147,23 @@ pub fn run_other(args: &[OsString], verbose: u8) -> Result<i32> {
     }
 
     if verbose > 0 {
-        eprintln!("Running: go {} ...", subcommand);
+        eprintln!("Running: go {subcommand} ...");
     }
 
     let output = cmd
         .output()
-        .with_context(|| format!("Failed to run go {}", subcommand))?;
+        .with_context(|| format!("Failed to run go {subcommand}"))?;
 
     let stdout = String::from_utf8_lossy(&output.stdout);
     let stderr = String::from_utf8_lossy(&output.stderr);
-    let raw = format!("{}\n{}", stdout, stderr);
+    let raw = format!("{stdout}\n{stderr}");
 
-    print!("{}", stdout);
-    eprint!("{}", stderr);
+    print!("{stdout}");
+    eprint!("{stderr}");
 
     timer.track(
-        &format!("go {}", subcommand),
-        &format!("rtk go {}", subcommand),
+        &format!("go {subcommand}"),
+        &format!("rtk go {subcommand}"),
         &raw,
         &raw, // No filtering for unsupported commands
     );
@@ -231,7 +233,7 @@ fn match_go_tool(args: &[OsString]) -> Option<(GoTool, &[OsString])> {
 }
 
 /// Run `go tool golangci-lint` and filter its output via the golangci JSON filter.
-/// Reusing parts of golangci_cmd.
+/// Reusing parts of `golangci_cmd`.
 fn run_go_tool_golangci_lint(args: &[OsString], verbose: u8) -> Result<i32> {
     let timer = tracking::TimedExecution::start();
 
@@ -270,7 +272,7 @@ fn run_go_tool_golangci_lint(args: &[OsString], verbose: u8) -> Result<i32> {
 
     let stdout = String::from_utf8_lossy(&output.stdout);
     let stderr = String::from_utf8_lossy(&output.stderr);
-    let raw = format!("{}\n{}", stdout, stderr);
+    let raw = format!("{stdout}\n{stderr}");
 
     // v2 outputs JSON on first line + trailing text; v1 outputs just JSON
     let json_output = if version >= 2 {
@@ -280,7 +282,7 @@ fn run_go_tool_golangci_lint(args: &[OsString], verbose: u8) -> Result<i32> {
     };
 
     let filtered = golangci_cmd::filter_golangci_json(json_output, version);
-    println!("{}", filtered);
+    println!("{filtered}");
 
     if !stderr.trim().is_empty() && verbose > 0 {
         eprintln!("{}", stderr.trim());
@@ -416,21 +418,18 @@ pub(crate) fn filter_go_test_json(output: &str) -> String {
 
     if !has_failures {
         return format!(
-            "Go test: {} passed in {} packages",
-            total_pass, total_packages
+            "Go test: {total_pass} passed in {total_packages} packages"
         );
     }
 
     let mut result = String::new();
-    result.push_str(&format!(
-        "Go test: {} passed, {} failed",
-        total_pass,
-        total_fail + total_build_fail + total_pkg_fail
-    ));
+    let _ = write!(result, "Go test: {} passed, {} failed",
+total_pass,
+total_fail + total_build_fail + total_pkg_fail);
     if total_skip > 0 {
-        result.push_str(&format!(", {} skipped", total_skip));
+        let _ = write!(result, ", {total_skip} skipped");
     }
-    result.push_str(&format!(" in {} packages\n", total_packages));
+    let _ = writeln!(result, " in {total_packages} packages");
 
     // Show package-level failures first (timeouts, signals, panics).
     // Skip packages that already have individual test-level failures — those are displayed
@@ -440,12 +439,12 @@ pub(crate) fn filter_go_test_json(output: &str) -> String {
             continue;
         }
 
-        result.push_str(&format!("\n{} [FAIL]\n", compact_package_name(package)));
+        let _ = write!(result, "\n{} [FAIL]\n", compact_package_name(package));
 
         for line in &pkg_result.package_fail_output {
             let trimmed = line.trim();
             if !trimmed.is_empty() {
-                result.push_str(&format!("  {}\n", truncate(trimmed, 120)));
+                let _ = writeln!(result, "  {}", truncate(trimmed, 120));
             }
         }
     }
@@ -456,16 +455,14 @@ pub(crate) fn filter_go_test_json(output: &str) -> String {
             continue;
         }
 
-        result.push_str(&format!(
-            "\n{} [build failed]\n",
-            compact_package_name(package)
-        ));
+        let _ = write!(result, "\n{} [build failed]\n",
+compact_package_name(package));
 
         for line in &pkg_result.build_errors {
             let trimmed = line.trim();
             // Skip the "# package" header line
             if !trimmed.starts_with('#') && !trimmed.is_empty() {
-                result.push_str(&format!("  {}\n", truncate(trimmed, 120)));
+                let _ = writeln!(result, "  {}", truncate(trimmed, 120));
             }
         }
     }
@@ -476,18 +473,16 @@ pub(crate) fn filter_go_test_json(output: &str) -> String {
             continue;
         }
 
-        result.push_str(&format!(
-            "\n{} ({} passed, {} failed)\n",
-            compact_package_name(package),
-            pkg_result.pass,
-            pkg_result.fail
-        ));
+        let _ = write!(result, "\n{} ({} passed, {} failed)\n",
+compact_package_name(package),
+pkg_result.pass,
+pkg_result.fail);
 
         for (test, outputs) in &pkg_result.failed_tests {
-            result.push_str(&format!("  [FAIL] {}\n", test));
+            let _ = writeln!(result, "  [FAIL] {test}");
 
             for line in select_go_test_failure_lines(outputs) {
-                result.push_str(&format!("     {}\n", truncate(&line, 100)));
+                let _ = writeln!(result, "     {}", truncate(&line, 100));
             }
         }
     }
@@ -592,18 +587,18 @@ fn filter_go_build_with_exit(output: &str, exit_code: i32) -> String {
     }
 
     let mut result = String::new();
-    result.push_str(&format!("Go build: {} errors\n", errors.len()));
+    let _ = writeln!(result, "Go build: {} errors", errors.len());
 
     const MAX_GO_BUILD_ERRORS: usize = CAP_ERRORS;
     for (i, error) in errors.iter().take(MAX_GO_BUILD_ERRORS).enumerate() {
-        result.push_str(&format!("{}. {}\n", i + 1, truncate(error, 120)));
+        let _ = writeln!(result, "{}. {}", i + 1, truncate(error, 120));
     }
 
     if errors.len() > MAX_GO_BUILD_ERRORS {
-        result.push_str(&format!("\n… +{} more errors\n", errors.len() - MAX_GO_BUILD_ERRORS));
+        let _ = write!(result, "\n… +{} more errors\n", errors.len() - MAX_GO_BUILD_ERRORS);
         let all_errors = errors.join("\n");
         if let Some(hint) = crate::core::tee::force_tee_tail_hint(&all_errors, "go-build", MAX_GO_BUILD_ERRORS + 1) {
-            result.push_str(&format!("  {}\n", hint));
+            let _ = writeln!(result, "  {hint}");
         }
     }
 
@@ -619,23 +614,21 @@ fn format_go_build_failure(output: &str, exit_code: i32) -> String {
         .collect();
 
     if lines.is_empty() {
-        return format!("Go build: failed (exit {})", exit_code);
+        return format!("Go build: failed (exit {exit_code})");
     }
 
     let mut result = String::new();
-    result.push_str(&format!("Go build: failed (exit {})\n", exit_code));
+    let _ = writeln!(result, "Go build: failed (exit {exit_code})");
     result.push_str("═══════════════════════════════════════\n");
 
     const MAX_GO_BUILD_ERRORS: usize = CAP_ERRORS;
     for (i, line) in lines.iter().take(MAX_GO_BUILD_ERRORS).enumerate() {
-        result.push_str(&format!("{}. {}\n", i + 1, truncate(line, 120)));
+        let _ = writeln!(result, "{}. {}", i + 1, truncate(line, 120));
     }
 
     if lines.len() > MAX_GO_BUILD_ERRORS {
-        result.push_str(&format!(
-            "\n… +{} more output lines\n",
-            lines.len() - MAX_GO_BUILD_ERRORS
-        ));
+        let _ = write!(result, "\n… +{} more output lines\n",
+lines.len() - MAX_GO_BUILD_ERRORS);
     }
 
     result.trim().to_string()
@@ -715,18 +708,18 @@ fn filter_go_vet(output: &str) -> String {
     }
 
     let mut result = String::new();
-    result.push_str(&format!("Go vet: {} issues\n", issues.len()));
+    let _ = writeln!(result, "Go vet: {} issues", issues.len());
 
     const MAX_GO_VET_ISSUES: usize = CAP_ERRORS;
     for (i, issue) in issues.iter().take(MAX_GO_VET_ISSUES).enumerate() {
-        result.push_str(&format!("{}. {}\n", i + 1, truncate(issue, 120)));
+        let _ = writeln!(result, "{}. {}", i + 1, truncate(issue, 120));
     }
 
     if issues.len() > MAX_GO_VET_ISSUES {
-        result.push_str(&format!("\n… +{} more issues\n", issues.len() - MAX_GO_VET_ISSUES));
+        let _ = write!(result, "\n… +{} more issues\n", issues.len() - MAX_GO_VET_ISSUES);
         let all_issues = issues.join("\n");
         if let Some(hint) = crate::core::tee::force_tee_tail_hint(&all_issues, "go-vet", MAX_GO_VET_ISSUES + 1) {
-            result.push_str(&format!("  {}\n", hint));
+            let _ = writeln!(result, "  {hint}");
         }
     }
 
@@ -801,18 +794,15 @@ mod tests {
         let result = filter_go_test_json(output);
         assert!(
             result.contains("1 failed"),
-            "Expected '1 failed' in output, got: {}",
-            result
+            "Expected '1 failed' in output, got: {result}"
         );
         assert!(
             !result.contains("No tests found"),
-            "Should not say 'No tests found' on timeout, got: {}",
-            result
+            "Should not say 'No tests found' on timeout, got: {result}"
         );
         assert!(
             result.contains("FAIL"),
-            "Expected failure output in summary, got: {}",
-            result
+            "Expected failure output in summary, got: {result}"
         );
     }
 
@@ -831,8 +821,7 @@ mod tests {
         // The summary header must say "1 failed", not "2 failed" (no double-counting).
         assert!(
             result.starts_with("Go test: 0 passed, 1 failed"),
-            "Expected header 'Go test: 0 passed, 1 failed', got: {}",
-            result
+            "Expected header 'Go test: 0 passed, 1 failed', got: {result}"
         );
         assert!(result.contains("TestFail"));
         assert!(result.contains("expected 5, got 3"));
@@ -840,8 +829,7 @@ mod tests {
         assert_eq!(
             result.matches("foo").count(),
             1,
-            "Package name should appear exactly once, got: {}",
-            result
+            "Package name should appear exactly once, got: {result}"
         );
     }
 
@@ -858,18 +846,15 @@ mod tests {
         let result = filter_go_test_json(output);
         assert!(
             result.starts_with("Go test: 0 passed, 1 failed"),
-            "Expected 'Go test: 0 passed, 1 failed', got: {}",
-            result
+            "Expected 'Go test: 0 passed, 1 failed', got: {result}"
         );
         assert!(
             !result.contains("No tests found"),
-            "Must not say 'No tests found' on timeout, got: {}",
-            result
+            "Must not say 'No tests found' on timeout, got: {result}"
         );
         assert!(
             result.contains("Test killed with quit"),
-            "Should show the timeout message, got: {}",
-            result
+            "Should show the timeout message, got: {result}"
         );
     }
 
@@ -886,18 +871,15 @@ mod tests {
         let result = filter_go_test_json(output);
         assert!(
             result.starts_with("Go test: 1 passed, 1 failed"),
-            "Expected 'Go test: 1 passed, 1 failed', got: {}",
-            result
+            "Expected 'Go test: 1 passed, 1 failed', got: {result}"
         );
         assert!(
             !result.contains("No tests found"),
-            "Must not say 'No tests found', got: {}",
-            result
+            "Must not say 'No tests found', got: {result}"
         );
         assert!(
             result.contains("Test killed with quit"),
-            "Should show timeout message, got: {}",
-            result
+            "Should show timeout message, got: {result}"
         );
     }
 
@@ -911,9 +893,9 @@ mod tests {
 
     #[test]
     fn test_filter_go_build_errors() {
-        let output = r#"# example.com/foo
+        let output = r"# example.com/foo
 main.go:10:5: undefined: missingFunc
-main.go:15:2: cannot use x (type int) as type string"#;
+main.go:15:2: cannot use x (type int) as type string";
 
         let result = filter_go_build(output);
         assert!(result.contains("2 errors"));
@@ -923,12 +905,12 @@ main.go:15:2: cannot use x (type int) as type string"#;
 
     #[test]
     fn test_filter_go_build_ignores_download_lines_with_error_in_package_names() {
-        let output = r#"go: downloading github.com/go-errors/errors v1.5.1
+        let output = r"go: downloading github.com/go-errors/errors v1.5.1
 go: finding module for package example.com/foo
 go: extracting github.com/pkg/errors v0.9.1
 go: downloading github.com/pkg/errors v0.9.1
 go: downloading github.com/hashicorp/go-multierror v1.1.1
-go: downloading golang.org/x/xerrors v0.0.0-20220907171357-04be3eba64a2"#;
+go: downloading golang.org/x/xerrors v0.0.0-20220907171357-04be3eba64a2";
 
         let result = filter_go_build(output);
         assert_eq!(result, "Go build: Success");
@@ -1000,10 +982,10 @@ runtime.main_main·f: function main is undeclared in the main package"#;
 
     #[test]
     fn test_filter_go_build_preserves_go_config_parse_errors() {
-        let output = r#"go: errors parsing go.mod:
+        let output = r"go: errors parsing go.mod:
 go.mod:3: invalid go version 'not-a-version': must match format 1.23.0
 go: errors parsing go.work:
-go.work:1: invalid go version 'not-a-version': must match format 1.23.0"#;
+go.work:1: invalid go version 'not-a-version': must match format 1.23.0";
 
         let result = filter_go_build(output);
         assert!(result.contains("2 errors"));
@@ -1015,9 +997,9 @@ go.work:1: invalid go version 'not-a-version': must match format 1.23.0"#;
 
     #[test]
     fn test_filter_go_build_preserves_module_root_and_workspace_errors() {
-        let output = r#"go: go.mod file not found in current directory or any parent directory; see 'go help modules'
+        let output = r"go: go.mod file not found in current directory or any parent directory; see 'go help modules'
 no Go files in /tmp/example
-go: cannot load module missing listed in go.work file: open missing/go.mod: no such file or directory"#;
+go: cannot load module missing listed in go.work file: open missing/go.mod: no such file or directory";
 
         let result = filter_go_build(output);
         assert!(result.contains("3 errors"));
@@ -1030,8 +1012,8 @@ go: cannot load module missing listed in go.work file: open missing/go.mod: no s
 
     #[test]
     fn test_filter_go_build_preserves_package_pattern_errors() {
-        let output = r#"pattern ./...: directory prefix . does not contain main module or its selected dependencies
-pattern ./...: directory prefix . does not contain modules listed in go.work or their selected dependencies"#;
+        let output = r"pattern ./...: directory prefix . does not contain main module or its selected dependencies
+pattern ./...: directory prefix . does not contain modules listed in go.work or their selected dependencies";
 
         let result = filter_go_build(output);
         assert!(result.contains("2 errors"));
@@ -1060,8 +1042,8 @@ pattern ./...: directory prefix . does not contain modules listed in go.work or 
 
     #[test]
     fn test_filter_go_vet_with_issues() {
-        let output = r#"main.go:42:2: Printf format %d has arg x of wrong type string
-utils.go:15:5: unreachable code"#;
+        let output = r"main.go:42:2: Printf format %d has arg x of wrong type string
+utils.go:15:5: unreachable code";
 
         let result = filter_go_vet(output);
         assert!(result.contains("2 issues"));

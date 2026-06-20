@@ -8,6 +8,9 @@ use lazy_static::lazy_static;
 use regex::Regex;
 use std::collections::{HashMap, HashSet};
 
+use std::fmt::Write;
+
+
 lazy_static! {
     static ref TSC_ERROR: Regex =
         Regex::new(r"^(.+?)\((\d+),(\d+)\):\s+(error|warning)\s+(TS\d+):\s+(.+)$").unwrap();
@@ -95,9 +98,9 @@ impl BlockHandler for TscHandler {
             let codes_str: Vec<String> = counts
                 .iter()
                 .take(5)
-                .map(|(code, count)| format!("{} ({}x)", code, count))
+                .map(|(code, count)| format!("{code} ({count}x)"))
                 .collect();
-            result.push_str(&format!("Top codes: {}\n", codes_str.join(", ")));
+            let _ = writeln!(result, "Top codes: {}", codes_str.join(", "));
         }
 
         Some(result)
@@ -169,11 +172,9 @@ pub(crate) fn filter_tsc_output(output: &str) -> String {
     }
 
     let mut result = String::new();
-    result.push_str(&format!(
-        "TypeScript: {} errors in {} files\n",
+    let _ = writeln!(result, "TypeScript: {} errors in {} files",
         errors.len(),
-        by_file.len()
-    ));
+        by_file.len());
 
     // Top error codes summary (compact, one line)
     let mut code_counts: Vec<_> = by_code.iter().collect();
@@ -183,9 +184,9 @@ pub(crate) fn filter_tsc_output(output: &str) -> String {
         let codes_str: Vec<String> = code_counts
             .iter()
             .take(5)
-            .map(|(code, count)| format!("{} ({}x)", code, count))
+            .map(|(code, count)| format!("{code} ({count}x)"))
             .collect();
-        result.push_str(&format!("Top codes: {}\n\n", codes_str.join(", ")));
+        let _ = writeln!(result, "Top codes: {}\n", codes_str.join(", "));
     }
 
     // Files sorted by error count (most errors first)
@@ -194,17 +195,15 @@ pub(crate) fn filter_tsc_output(output: &str) -> String {
 
     // Show every error per file — no limits
     for (file, file_errors) in &files_sorted {
-        result.push_str(&format!("{} ({} errors)\n", file, file_errors.len()));
+        let _ = writeln!(result, "{} ({} errors)", file, file_errors.len());
 
         for err in *file_errors {
-            result.push_str(&format!(
-                "  L{}: {} {}\n",
+            let _ = writeln!(result, "  L{}: {} {}",
                 err.line,
                 err.code,
-                truncate(&err.message, 120)
-            ));
+                truncate(&err.message, 120));
             for ctx in &err.context_lines {
-                result.push_str(&format!("    {}\n", truncate(ctx, 120)));
+                let _ = writeln!(result, "    {}", truncate(ctx, 120));
             }
         }
         result.push('\n');
@@ -219,14 +218,14 @@ mod tests {
 
     #[test]
     fn test_filter_tsc_output() {
-        let output = r#"
+        let output = r"
 src/server/api/auth.ts(12,5): error TS2322: Type 'string' is not assignable to type 'number'.
 src/server/api/auth.ts(15,10): error TS2345: Argument of type 'number' is not assignable to parameter of type 'string'.
 src/components/Button.tsx(8,3): error TS2339: Property 'onClick' does not exist on type 'ButtonProps'.
 src/components/Button.tsx(10,5): error TS2322: Type 'string' is not assignable to type 'number'.
 
 Found 4 errors in 2 files.
-"#;
+";
         let result = filter_tsc_output(output);
         assert!(result.contains("TypeScript: 4 errors in 2 files"));
         assert!(result.contains("auth.ts (2 errors)"));
@@ -270,18 +269,14 @@ src/app.tsx(20,5): error TS2345: Argument of type 'number' is not assignable to 
         // 15 files with errors — all must appear
         let mut output = String::new();
         for i in 1..=15 {
-            output.push_str(&format!(
-                "src/file{}.ts({},1): error TS2322: Error in file {}.\n",
-                i, i, i
-            ));
+            let _ = writeln!(output, "src/file{i}.ts({i},1): error TS2322: Error in file {i}.");
         }
         let result = filter_tsc_output(&output);
         assert!(result.contains("15 errors in 15 files"));
         for i in 1..=15 {
             assert!(
-                result.contains(&format!("file{}.ts", i)),
-                "file{}.ts missing from output",
-                i
+                result.contains(&format!("file{i}.ts")),
+                "file{i}.ts missing from output"
             );
         }
     }
@@ -308,10 +303,10 @@ Found 3 errors in 2 files.
 ";
         let mut f = BlockStreamFilter::new(TscHandler::new());
         let result = run_block_filter(&mut f, input, 1);
-        assert!(result.contains("TS2322"), "got: {}", result);
-        assert!(result.contains("TS2345"), "got: {}", result);
-        assert!(result.contains("3 errors in 2 files"), "got: {}", result);
-        assert!(!result.contains("Found 3"), "got: {}", result);
+        assert!(result.contains("TS2322"), "got: {result}");
+        assert!(result.contains("TS2345"), "got: {result}");
+        assert!(result.contains("3 errors in 2 files"), "got: {result}");
+        assert!(!result.contains("Found 3"), "got: {result}");
     }
 
     #[test]
@@ -319,7 +314,7 @@ Found 3 errors in 2 files.
         let input = "Found 0 errors. Watching for file changes.\n";
         let mut f = BlockStreamFilter::new(TscHandler::new());
         let result = run_block_filter(&mut f, input, 0);
-        assert!(result.contains("No errors found"), "got: {}", result);
+        assert!(result.contains("No errors found"), "got: {result}");
     }
 
     #[test]
@@ -333,10 +328,9 @@ src/app.tsx(20,5): error TS2345: Argument of type 'number' is not assignable.
         let result = run_block_filter(&mut f, input, 1);
         assert!(
             result.contains("Property 'children' does not exist"),
-            "got: {}",
-            result
+            "got: {result}"
         );
-        assert!(result.contains("TS2322"), "got: {}", result);
-        assert!(result.contains("TS2345"), "got: {}", result);
+        assert!(result.contains("TS2322"), "got: {result}");
+        assert!(result.contains("TS2345"), "got: {result}");
     }
 }

@@ -7,6 +7,9 @@ use lazy_static::lazy_static;
 use regex::Regex;
 use std::process::Command;
 
+use std::fmt::Write;
+
+
 const MAX_RUNNER_FAILURES: usize = CAP_WARNINGS;
 const MAX_RUNNER_LINES: usize = CAP_LIST;
 
@@ -57,7 +60,7 @@ impl StreamFilter for ErrorStreamFilter {
             self.in_error_block = true;
             self.blank_count = 0;
             self.emitted_any = true;
-            Some(format!("{}\n", line))
+            Some(format!("{line}\n"))
         } else if self.in_error_block {
             if line.trim().is_empty() {
                 self.blank_count += 1;
@@ -66,12 +69,12 @@ impl StreamFilter for ErrorStreamFilter {
                     None
                 } else {
                     self.emitted_any = true;
-                    Some(format!("{}\n", line))
+                    Some(format!("{line}\n"))
                 }
             } else if line.starts_with(' ') || line.starts_with('\t') {
                 self.blank_count = 0;
                 self.emitted_any = true;
-                Some(format!("{}\n", line))
+                Some(format!("{line}\n"))
             } else {
                 self.in_error_block = false;
                 None
@@ -92,10 +95,10 @@ impl StreamFilter for ErrorStreamFilter {
         if exit_code == 0 {
             Some("[ok] Command completed successfully (no errors)".to_string())
         } else {
-            let mut msg = format!("[FAIL] Command failed (exit code: {})\n", exit_code);
+            let mut msg = format!("[FAIL] Command failed (exit code: {exit_code})\n");
             let lines: Vec<&str> = raw.lines().collect();
             for line in lines.iter().rev().take(10).rev() {
-                msg.push_str(&format!("  {}\n", line));
+                let _ = writeln!(msg, "  {line}");
             }
             Some(msg)
         }
@@ -117,7 +120,7 @@ fn build_shell_command(command: &str) -> Command {
 /// Run a command and filter output to show only errors/warnings
 pub fn run_err(command: &str, verbose: u8) -> Result<i32> {
     if verbose > 0 {
-        eprintln!("Running: {}", command);
+        eprintln!("Running: {command}");
     }
     let cmd = build_shell_command(command);
     crate::core::runner::run_streamed(
@@ -132,7 +135,7 @@ pub fn run_err(command: &str, verbose: u8) -> Result<i32> {
 /// Run tests and show only failures
 pub fn run_test(command: &str, verbose: u8) -> Result<i32> {
     if verbose > 0 {
-        eprintln!("Running tests: {}", command);
+        eprintln!("Running tests: {command}");
     }
     let cmd = build_shell_command(command);
     let command_owned = command.to_string();
@@ -192,7 +195,7 @@ fn extract_test_summary(output: &str, command: &str) -> String {
     let mut in_failure = false;
     let mut failure_lines = Vec::new();
 
-    for line in lines.iter() {
+    for line in &lines {
         if is_cargo {
             if line.contains("test result:") {
                 result.push(line.to_string());
@@ -241,38 +244,34 @@ fn extract_test_summary(output: &str, command: &str) -> String {
     if !failures.is_empty() {
         output.push_str("[FAIL] FAILURES:\n");
         for f in failures.iter().take(MAX_RUNNER_FAILURES) {
-            output.push_str(&format!("  {}\n", f));
+            let _ = writeln!(output, "  {f}");
         }
         if failures.len() > MAX_RUNNER_FAILURES {
-            output.push_str(&format!(
-                "  ... +{} more failures\n",
-                failures.len() - MAX_RUNNER_FAILURES
-            ));
+            let _ = writeln!(output, "  ... +{} more failures",
+                failures.len() - MAX_RUNNER_FAILURES);
         }
         for f in failure_lines.iter().take(MAX_RUNNER_LINES) {
-            output.push_str(&format!("  {}\n", f.trim()));
+            let _ = writeln!(output, "  {}", f.trim());
         }
         if failure_lines.len() > MAX_RUNNER_LINES {
-            output.push_str(&format!(
-                "  ... +{} more\n",
-                failure_lines.len() - MAX_RUNNER_LINES
-            ));
+            let _ = writeln!(output, "  ... +{} more",
+                failure_lines.len() - MAX_RUNNER_LINES);
         }
         output.push('\n');
     }
 
-    if !result.is_empty() {
-        output.push_str("SUMMARY:\n");
-        for r in &result {
-            output.push_str(&format!("  {}\n", r));
-        }
-    } else {
+    if result.is_empty() {
         output.push_str("OUTPUT (last 5 lines):\n");
         let start = lines.len().saturating_sub(5);
         for line in &lines[start..] {
             if !line.trim().is_empty() {
-                output.push_str(&format!("  {}\n", line));
+                let _ = writeln!(output, "  {line}");
             }
+        }
+    } else {
+        output.push_str("SUMMARY:\n");
+        for r in &result {
+            let _ = writeln!(output, "  {r}");
         }
     }
 

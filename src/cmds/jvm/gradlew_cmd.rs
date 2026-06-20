@@ -8,6 +8,8 @@ use regex::Regex;
 use std::ffi::OsString;
 use std::process::Command;
 
+use std::fmt::Write;
+
 // ── Shared regex patterns (used across multiple filters) ─────────────────────
 
 lazy_static! {
@@ -106,7 +108,7 @@ struct BuildLineFilter;
 impl StreamFilter for BuildLineFilter {
     fn feed_line(&mut self, line: &str) -> Option<String> {
         if filter_build_line(line) {
-            Some(format!("{}\n", line))
+            Some(format!("{line}\n"))
         } else {
             None
         }
@@ -218,7 +220,7 @@ fn filter_build_line(line: &str) -> bool {
 // ── Test output filter ────────────────────────────────────────────────────────
 
 /// Returns true if an `at ...` stack frame belongs to a test framework
-/// (JUnit, Gradle runner, reflection) rather than user code.
+/// (`JUnit`, Gradle runner, reflection) rather than user code.
 fn is_framework_frame(trimmed: &str) -> bool {
     trimmed.starts_with("at org.junit.")
         || trimmed.starts_with("at junit.")
@@ -510,15 +512,13 @@ fn filter_dependencies(output: &str) -> String {
 
     const MAX_GRADLE_DEPS: usize = CAP_LIST;
     for (config, deps) in &configs {
-        result.push_str(&format!("\n{} ({}):\n", config, deps.len()));
+        let _ = write!(result, "\n{} ({}):\n", config, deps.len());
         for dep in deps.iter().take(MAX_GRADLE_DEPS) {
-            result.push_str(&format!("  {}\n", dep));
+            let _ = writeln!(result, "  {dep}");
         }
         if deps.len() > MAX_GRADLE_DEPS {
-            result.push_str(&format!(
-                "  ... +{} more\n",
-                deps.len() - MAX_GRADLE_DEPS
-            ));
+            let _ = writeln!(result, "  ... +{} more",
+deps.len() - MAX_GRADLE_DEPS);
         }
     }
 
@@ -659,7 +659,7 @@ mod tests {
 
     #[test]
     fn test_build_success_strips_task_lines() {
-        let input = r#"> Configure project :app
+        let input = r"> Configure project :app
 > Task :app:preBuild UP-TO-DATE
 > Task :app:generateDebugBuildConfig UP-TO-DATE
 > Task :app:generateDebugResValues UP-TO-DATE
@@ -673,15 +673,14 @@ mod tests {
 > Task :app:assembleDebug UP-TO-DATE
 
 BUILD SUCCESSFUL in 1m 23s
-42 actionable tasks: 42 executed"#;
+42 actionable tasks: 42 executed";
 
         let filtered: Vec<&str> = input.lines().filter(|l| filter_build_line(l)).collect();
         let savings = 100.0
             - (count_tokens(&filtered.join("\n")) as f64 / count_tokens(input) as f64 * 100.0);
         assert!(
             savings >= 70.0,
-            "Expected ≥70% savings, got {:.1}%",
-            savings
+            "Expected ≥70% savings, got {savings:.1}%"
         );
         assert!(filtered.iter().any(|l| l.contains("BUILD SUCCESSFUL")));
         assert!(!filtered.iter().any(|l| l.starts_with("> Task :")));
@@ -689,7 +688,7 @@ BUILD SUCCESSFUL in 1m 23s
 
     #[test]
     fn test_build_failure_preserves_errors_strips_try() {
-        let input = r#"> Task :app:compileDebugKotlin FAILED
+        let input = r"> Task :app:compileDebugKotlin FAILED
 
 FAILURE: Build failed with an exception.
 
@@ -701,7 +700,7 @@ e: /src/app/MainActivity.kt: (42, 5): Unresolved reference: MyService
 > Run with --info or --debug option to get more log output.
 > Get more help at https://help.gradle.org
 
-BUILD FAILED in 12s"#;
+BUILD FAILED in 12s";
 
         let filtered: Vec<&str> = input.lines().filter(|l| filter_build_line(l)).collect();
         assert!(filtered.iter().any(|l| l.contains("Unresolved reference")));
@@ -712,9 +711,9 @@ BUILD FAILED in 12s"#;
 
     #[test]
     fn test_build_filter_never_empty_on_success() {
-        let input = r#"> Task :app:assembleDebug UP-TO-DATE
+        let input = r"> Task :app:assembleDebug UP-TO-DATE
 BUILD SUCCESSFUL in 3s
-1 actionable tasks: 1 up-to-date"#;
+1 actionable tasks: 1 up-to-date";
         let filtered: Vec<&str> = input.lines().filter(|l| filter_build_line(l)).collect();
         assert!(
             !filtered.is_empty(),
@@ -724,10 +723,10 @@ BUILD SUCCESSFUL in 3s
 
     #[test]
     fn test_build_daemon_lines_stripped() {
-        let input = r#"Starting a Gradle Daemon (subsequent builds will be faster)
+        let input = r"Starting a Gradle Daemon (subsequent builds will be faster)
 Daemon will be stopped at the end of the build after running out of JVM memory
 > Task :app:assembleDebug
-BUILD SUCCESSFUL in 5s"#;
+BUILD SUCCESSFUL in 5s";
         let filtered: Vec<&str> = input.lines().filter(|l| filter_build_line(l)).collect();
         assert!(!filtered.iter().any(|l| l.contains("Daemon")));
         assert!(filtered.iter().any(|l| l.contains("BUILD SUCCESSFUL")));
@@ -735,10 +734,10 @@ BUILD SUCCESSFUL in 5s"#;
 
     #[test]
     fn test_build_scan_url_preserved() {
-        let input = r#"> Task :app:assembleDebug
+        let input = r"> Task :app:assembleDebug
 BUILD SUCCESSFUL in 5s
 Publishing build scan...
-https://gradle.com/s/abc123"#;
+https://gradle.com/s/abc123";
         let filtered: Vec<&str> = input.lines().filter(|l| filter_build_line(l)).collect();
         assert!(filtered.iter().any(|l| l.contains("gradle.com/s/")));
     }
@@ -748,7 +747,7 @@ https://gradle.com/s/abc123"#;
     #[test]
     fn test_unit_test_failures_preserved_passes_stripped() {
         // Realistic test run with multi-frame JUnit stack traces
-        let input = r#"> Task :app:testDebugUnitTest
+        let input = r"> Task :app:testDebugUnitTest
 com.example.FooTest > test1 PASSED
 com.example.FooTest > test2 PASSED
 com.example.FooTest > test3 PASSED
@@ -763,7 +762,7 @@ com.example.FooTest > testBar FAILED
         at com.example.FooTest.testBar(FooTest.kt:25)
 com.example.FooTest > testQux PASSED
 
-10 tests completed, 1 failed"#;
+10 tests completed, 1 failed";
         let out = filter_test(input);
         assert!(
             out.contains("testBar FAILED"),
@@ -790,19 +789,18 @@ com.example.FooTest > testQux PASSED
         let savings = 100.0 - (count_tokens(&out) as f64 / count_tokens(input) as f64 * 100.0);
         assert!(
             savings >= 60.0,
-            "Expected ≥60% savings, got {:.1}%",
-            savings
+            "Expected ≥60% savings, got {savings:.1}%"
         );
     }
 
     #[test]
     fn test_unit_test_skips_framework_frames() {
-        let input = r#"com.example.CalcTest > testAdd FAILED
+        let input = r"com.example.CalcTest > testAdd FAILED
     java.lang.AssertionError: expected:<5> but was:<3>
         at org.junit.Assert.fail(Assert.java:89)
         at org.junit.Assert.assertEquals(Assert.java:197)
         at java.lang.reflect.Method.invoke(Method.java:498)
-        at com.example.CalcTest.testAdd(CalcTest.kt:10)"#;
+        at com.example.CalcTest.testAdd(CalcTest.kt:10)";
         let out = filter_test(input);
         assert!(
             out.contains("com.example.CalcTest.testAdd"),
@@ -821,10 +819,10 @@ com.example.FooTest > testQux PASSED
     #[test]
     fn test_unit_test_gradle_default_no_testlogging() {
         // Gradle default: no per-test lines shown
-        let input = r#"> Task :app:testDebugUnitTest
+        let input = r"> Task :app:testDebugUnitTest
 
 BUILD SUCCESSFUL in 15s
-3 actionable tasks: 1 executed, 2 up-to-date"#;
+3 actionable tasks: 1 executed, 2 up-to-date";
         let out = filter_test(input);
         assert!(
             out.contains("BUILD SUCCESSFUL") || out.contains("ok ✓"),
@@ -835,8 +833,8 @@ BUILD SUCCESSFUL in 15s
 
     #[test]
     fn test_unit_test_report_path_preserved() {
-        let input = r#"There were failing tests. See the report at: file:///app/build/reports/tests/testDebugUnitTest/index.html
-BUILD FAILED in 20s"#;
+        let input = r"There were failing tests. See the report at: file:///app/build/reports/tests/testDebugUnitTest/index.html
+BUILD FAILED in 20s";
         let out = filter_test(input);
         assert!(out.contains("See the report at"));
         assert!(out.contains("BUILD FAILED"));
@@ -844,7 +842,7 @@ BUILD FAILED in 20s"#;
 
     #[test]
     fn test_try_section_stripped_from_test_output() {
-        let input = r#"com.example.FooTest > testBar FAILED
+        let input = r"com.example.FooTest > testBar FAILED
     java.lang.AssertionError: expected true
 
 * Try:
@@ -852,7 +850,7 @@ BUILD FAILED in 20s"#;
 > Run with --info or --debug option to get more log output.
 > Get more help at https://help.gradle.org
 
-BUILD FAILED in 5s"#;
+BUILD FAILED in 5s";
         let out = filter_test(input);
         assert!(!out.contains("Run with --stacktrace"));
         assert!(!out.contains("Get more help at"));
@@ -863,13 +861,13 @@ BUILD FAILED in 5s"#;
 
     #[test]
     fn test_connected_strips_device_noise() {
-        let input = r#"Starting 3 tests on Pixel_6_API_33(AVD) - 13
+        let input = r"Starting 3 tests on Pixel_6_API_33(AVD) - 13
 INSTRUMENTATION_STATUS: numtests=3
 INSTRUMENTATION_STATUS_CODE: 1
 com.example.MainActivityTest > exampleTest[Pixel_6_API_33] FAILED
     AssertionError: expected true
 INSTRUMENTATION_STATUS_CODE: -2
-Tests run: 3, Failures: 1, Errors: 0, Skipped: 0"#;
+Tests run: 3, Failures: 1, Errors: 0, Skipped: 0";
         let out = filter_connected(input);
         assert!(out.contains("FAILED"), "FAILED test must be preserved");
         assert!(
@@ -896,11 +894,11 @@ Tests run: 3, Failures: 1, Errors: 0, Skipped: 0"#;
 
     #[test]
     fn test_lint_preserves_violations() {
-        let input = r#"Wrote HTML report to file:/path/app/build/reports/lint-results-debug.html
+        let input = r"Wrote HTML report to file:/path/app/build/reports/lint-results-debug.html
 src/main/java/com/example/MainActivity.kt:45: Error: Format string invalid [StringFormatInvalid]
   String.format(getString(R.string.no_args), arg)
   ^
-0 errors, 4 warnings"#;
+0 errors, 4 warnings";
         let out = filter_lint(input);
         assert!(
             out.contains("StringFormatInvalid"),
@@ -938,9 +936,9 @@ Ran lint on variant debug: 2 warnings"#;
 
     #[test]
     fn test_lint_no_violations_success() {
-        let input = r#"> Task :app:lint
+        let input = r"> Task :app:lint
 BUILD SUCCESSFUL in 8s
-3 actionable tasks: 1 executed, 2 up-to-date"#;
+3 actionable tasks: 1 executed, 2 up-to-date";
         let out = filter_lint(input);
         assert!(!out.is_empty(), "Must produce output on lint success");
         assert!(
@@ -959,8 +957,7 @@ BUILD SUCCESSFUL in 8s
             - (count_tokens(&filtered.join("\n")) as f64 / count_tokens(input) as f64 * 100.0);
         assert!(
             savings >= 70.0,
-            "Build fixture: expected ≥70% savings, got {:.1}%",
-            savings
+            "Build fixture: expected ≥70% savings, got {savings:.1}%"
         );
         assert!(!filtered.iter().any(|l| l.starts_with("> Task :")));
     }
@@ -987,8 +984,7 @@ BUILD SUCCESSFUL in 8s
         let savings = 100.0 - (count_tokens(&out) as f64 / count_tokens(input) as f64 * 100.0);
         assert!(
             savings >= 60.0,
-            "Test fixture: expected ≥60% savings, got {:.1}%",
-            savings
+            "Test fixture: expected ≥60% savings, got {savings:.1}%"
         );
     }
 
@@ -1029,8 +1025,7 @@ BUILD SUCCESSFUL in 8s
         let savings = 100.0 - (count_tokens(&out) as f64 / count_tokens(input) as f64 * 100.0);
         assert!(
             savings >= 60.0,
-            "Lint fixture: expected ≥60% savings, got {:.1}%",
-            savings
+            "Lint fixture: expected ≥60% savings, got {savings:.1}%"
         );
     }
 
@@ -1127,12 +1122,12 @@ BUILD SUCCESSFUL in 8s
 
     #[test]
     fn test_build_filter_keeps_compiler_warnings() {
-        let input = r#"> Task :app:compileDebugKotlin
+        let input = r"> Task :app:compileDebugKotlin
 w: /src/Foo.kt: (42, 5): Parameter 'unused' is never used
 warning: [options] bootstrap class path not set
 Warning: Gradle deprecation detected
 
-BUILD SUCCESSFUL in 4s"#;
+BUILD SUCCESSFUL in 4s";
         let filtered: Vec<&str> = input.lines().filter(|l| filter_build_line(l)).collect();
         let output = filtered.join("\n");
         assert!(output.contains("w: "), "kotlinc warnings must be kept");
@@ -1146,7 +1141,7 @@ BUILD SUCCESSFUL in 4s"#;
 
     #[test]
     fn test_build_filter_strips_configure_and_dokka_noise() {
-        let input = r#"Calculating task graph as no cached configuration is available for tasks: check
+        let input = r"Calculating task graph as no cached configuration is available for tasks: check
 
 > Configure project :core
 class org.jetbrains.dokka.gradle.adapters.AndroidExtensionWrapper could not get Android Extension for project :core
@@ -1176,7 +1171,7 @@ Execution failed for task ':samplev2:lintDebug'.
 * Try:
 > Run with --stacktrace option to get the stack trace.
 
-BUILD FAILED in 3s"#;
+BUILD FAILED in 3s";
 
         let filtered: Vec<&str> = input.lines().filter(|l| filter_build_line(l)).collect();
         let out = filtered.join("\n");
@@ -1224,8 +1219,7 @@ BUILD FAILED in 3s"#;
         let savings = 100.0 - (count_tokens(&out) as f64 / count_tokens(input) as f64 * 100.0);
         assert!(
             savings >= 60.0,
-            "Expected ≥60% savings, got {:.1}%",
-            savings
+            "Expected ≥60% savings, got {savings:.1}%"
         );
     }
 
@@ -1233,7 +1227,7 @@ BUILD FAILED in 3s"#;
 
     #[test]
     fn test_dependencies_filter_extracts_top_level() {
-        let input = r#"> Task :app:dependencies
+        let input = r"> Task :app:dependencies
 
 ------------------------------------------------------------
 Project ':app'
@@ -1259,36 +1253,31 @@ testImplementation - Test dependencies for the 'main' feature.
 \--- org.mockito:mockito-core:5.8.0
 
 BUILD SUCCESSFUL in 2s
-1 actionable tasks: 1 executed"#;
+1 actionable tasks: 1 executed";
 
         let out = filter_dependencies(input);
         assert!(
             out.contains("implementation (5):"),
-            "Must show config with count: {}",
-            out
+            "Must show config with count: {out}"
         );
         assert!(
             out.contains("testImplementation (2):"),
-            "Must show test config: {}",
-            out
+            "Must show test config: {out}"
         );
         assert!(
             out.contains("kotlin-stdlib"),
-            "Must show top-level dep: {}",
-            out
+            "Must show top-level dep: {out}"
         );
         // Should NOT contain transitive deps
         assert!(
             !out.contains("cursoradapter"),
-            "Transitive deps must be stripped: {}",
-            out
+            "Transitive deps must be stripped: {out}"
         );
 
         let savings = 100.0 - (count_tokens(&out) as f64 / count_tokens(input) as f64 * 100.0);
         assert!(
             savings >= 60.0,
-            "Expected ≥60% savings, got {:.1}%",
-            savings
+            "Expected ≥60% savings, got {savings:.1}%"
         );
     }
 
@@ -1299,12 +1288,12 @@ BUILD SUCCESSFUL in 2s
 
     #[test]
     fn test_dependencies_filter_no_deps() {
-        let input = r#"> Task :app:dependencies
+        let input = r"> Task :app:dependencies
 No dependencies
 
-BUILD SUCCESSFUL in 1s"#;
+BUILD SUCCESSFUL in 1s";
         let out = filter_dependencies(input);
-        assert!(out.contains("ok"), "Must show success: {}", out);
+        assert!(out.contains("ok"), "Must show success: {out}");
     }
 
     // ── EDGE CASES ────────────────────────────────────────────────────────────
@@ -1345,7 +1334,7 @@ BUILD SUCCESSFUL in 1s"#;
 
     #[test]
     fn test_build_token_savings() {
-        let input = r#"Starting a Gradle Daemon (subsequent builds will be faster)
+        let input = r"Starting a Gradle Daemon (subsequent builds will be faster)
 > Configure project :app
 > Task :app:preBuild UP-TO-DATE
 > Task :app:generateDebugBuildConfig UP-TO-DATE
@@ -1366,15 +1355,14 @@ BUILD SUCCESSFUL in 1s"#;
 > Task :app:assembleDebug UP-TO-DATE
 
 BUILD SUCCESSFUL in 3s
-18 actionable tasks: 18 up-to-date"#;
+18 actionable tasks: 18 up-to-date";
 
         let filtered: Vec<&str> = input.lines().filter(|l| filter_build_line(l)).collect();
         let token_savings = 100.0
             - (count_tokens(&filtered.join("\n")) as f64 / count_tokens(input) as f64 * 100.0);
         assert!(
             token_savings >= 70.0,
-            "Expected ≥70% token savings, got {:.1}%",
-            token_savings
+            "Expected ≥70% token savings, got {token_savings:.1}%"
         );
     }
 

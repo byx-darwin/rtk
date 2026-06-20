@@ -152,7 +152,7 @@ pub fn limits() -> LimitsConfig {
 
 impl Config {
     pub fn load() -> Result<Self> {
-        let path = get_config_path()?;
+        let path = get_config_path();
 
         if path.exists() {
             let content = std::fs::read_to_string(&path)?;
@@ -164,7 +164,7 @@ impl Config {
     }
 
     pub fn save(&self) -> Result<()> {
-        let path = get_config_path()?;
+        let path = get_config_path();
 
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent)?;
@@ -178,17 +178,17 @@ impl Config {
     pub fn create_default() -> Result<PathBuf> {
         let config = Config::default();
         config.save()?;
-        get_config_path()
+        Ok(get_config_path())
     }
 }
 
-fn get_config_path() -> Result<PathBuf> {
+fn get_config_path() -> PathBuf {
     let config_dir = dirs::config_dir().unwrap_or_else(|| PathBuf::from("."));
-    Ok(config_dir.join(RTK_DATA_DIR).join(CONFIG_TOML))
+    config_dir.join(RTK_DATA_DIR).join(CONFIG_TOML)
 }
 
 pub fn show_config() -> Result<()> {
-    let path = get_config_path()?;
+    let path = get_config_path();
     println!("Config: {}", path.display());
     println!();
 
@@ -253,21 +253,21 @@ exclude_commands = ["curl"]
 
     #[test]
     fn test_config_without_hooks_section_is_valid() {
-        let toml = r#"
+        let toml = r"
 [tracking]
 enabled = true
 history_days = 90
-"#;
+";
         let config: Config = toml::from_str(toml).expect("valid toml");
         assert!(config.hooks.exclude_commands.is_empty());
     }
 
     #[test]
     fn test_old_toml_without_consent_fields() {
-        let toml = r#"
+        let toml = r"
 [telemetry]
 enabled = true
-"#;
+";
         let config: Config = toml::from_str(toml).expect("valid toml");
         assert!(config.telemetry.enabled);
         assert!(config.telemetry.consent_given.is_none());

@@ -5,6 +5,9 @@ use anyhow::Result;
 use std::fs;
 use std::path::Path;
 
+use std::fmt::Write;
+
+
 /// Ultra-condensed diff - only changed lines, no context.
 /// Returns the diff-convention exit code: 0 if identical, 1 if files differ.
 pub fn run(file1: &Path, file2: &Path, verbose: u8) -> Result<i32> {
@@ -16,11 +19,11 @@ pub fn run(file1: &Path, file2: &Path, verbose: u8) -> Result<i32> {
 
     let content1 = fs::read_to_string(file1)?;
     let content2 = fs::read_to_string(file2)?;
-    let raw = format!("{}\n---\n{}", content1, content2);
+    let raw = format!("{content1}\n---\n{content2}");
 
     let (rtk, exit_code) = render_file_diff(file1, file2, &content1, &content2);
 
-    print!("{}", rtk);
+    print!("{rtk}");
     timer.track(
         &format!("diff {} {}", file1.display(), file2.display()),
         "rtk diff",
@@ -42,11 +45,9 @@ fn render_file_diff(file1: &Path, file2: &Path, content1: &str, content2: &str) 
     }
 
     let mut rtk = String::new();
-    rtk.push_str(&format!("{} → {}\n", file1.display(), file2.display()));
-    rtk.push_str(&format!(
-        "   +{} added, -{} removed, ~{} modified\n\n",
-        diff.added, diff.removed, diff.modified
-    ));
+    let _ = writeln!(rtk, "{} → {}", file1.display(), file2.display());
+    let _ = write!(rtk, "   +{} added, -{} removed, ~{} modified\n\n",
+        diff.added, diff.removed, diff.modified);
     rtk.push_str(&format_diff_changes(&diff));
     (rtk, 1)
 }
@@ -61,7 +62,7 @@ pub fn run_stdin(_verbose: u8) -> Result<()> {
 
     // Parse unified diff format
     let condensed = condense_unified_diff(&input);
-    println!("{}", condensed);
+    println!("{condensed}");
 
     timer.track("diff (stdin)", "rtk diff (stdin)", &input, &condensed);
 
@@ -86,10 +87,14 @@ fn format_diff_changes(diff: &DiffResult) -> String {
     let mut out = String::new();
     for change in &diff.changes {
         match change {
-            DiffChange::Added(ln, c) => out.push_str(&format!("+{:4} {}\n", ln, c)),
-            DiffChange::Removed(ln, c) => out.push_str(&format!("-{:4} {}\n", ln, c)),
+            DiffChange::Added(ln, c) => {
+                let _ = writeln!(out, "+{ln:4} {c}");
+            }
+            DiffChange::Removed(ln, c) => {
+                let _ = writeln!(out, "-{ln:4} {c}");
+            }
             DiffChange::Modified(ln, old, new) => {
-                out.push_str(&format!("~{:4} {} → {}\n", ln, old, new))
+                let _ = writeln!(out, "~{ln:4} {old} → {new}");
             }
         }
     }
@@ -169,9 +174,9 @@ fn condense_unified_diff(diff: &str) -> String {
         if line.starts_with("diff --git") || line.starts_with("--- ") || line.starts_with("+++ ") {
             if line.starts_with("+++ ") {
                 if !current_file.is_empty() && (added > 0 || removed > 0) {
-                    result.push(format!("[file] {} (+{} -{})", current_file, added, removed));
+                    result.push(format!("[file] {current_file} (+{added} -{removed})"));
                     for c in &changes {
-                        result.push(format!("  {}", c));
+                        result.push(format!("  {c}"));
                     }
                     let total = added + removed;
                     if total > 10 {
@@ -197,9 +202,9 @@ fn condense_unified_diff(diff: &str) -> String {
 
     // Last file
     if !current_file.is_empty() && (added > 0 || removed > 0) {
-        result.push(format!("[file] {} (+{} -{})", current_file, added, removed));
+        result.push(format!("[file] {current_file} (+{added} -{removed})"));
         for c in &changes {
-            result.push(format!("  {}", c));
+            result.push(format!("  {c}"));
         }
         let total = added + removed;
         if total > 10 {
@@ -320,8 +325,7 @@ mod tests {
         );
         assert!(
             !out.contains("identical"),
-            "modified-only diff reported as identical:\n{}",
-            out
+            "modified-only diff reported as identical:\n{out}"
         );
         assert!(out.contains("~1 modified"));
         assert!(out.contains("a: 1"));
@@ -339,8 +343,7 @@ mod tests {
         );
         assert!(
             !out.contains("identical"),
-            "modified-only diff reported as identical:\n{}",
-            out
+            "modified-only diff reported as identical:\n{out}"
         );
         assert_eq!(code, 1);
     }
@@ -385,7 +388,7 @@ mod tests {
 
     #[test]
     fn test_condense_unified_diff_multiple_files() {
-        let diff = r#"diff --git a/a.rs b/a.rs
+        let diff = r"diff --git a/a.rs b/a.rs
 --- a/a.rs
 +++ b/a.rs
 +added line
@@ -393,7 +396,7 @@ diff --git a/b.rs b/b.rs
 --- a/b.rs
 +++ b/b.rs
 -removed line
-"#;
+";
         let result = condense_unified_diff(diff);
         assert!(result.contains("a.rs"));
         assert!(result.contains("b.rs"));
@@ -415,10 +418,10 @@ diff --git a/b.rs b/b.rs
             "@@ -1,200 +1,200 @@".to_string(),
         ];
         for i in 0..removed {
-            lines.push(format!("-old_value_{}", i));
+            lines.push(format!("-old_value_{i}"));
         }
         for i in 0..added {
-            lines.push(format!("+new_value_{}", i));
+            lines.push(format!("+new_value_{i}"));
         }
         lines.join("\n")
     }
@@ -432,8 +435,7 @@ diff --git a/b.rs b/b.rs
         let result = condense_unified_diff(&diff);
         assert!(
             result.contains("+190 more"),
-            "Expected '+190 more' but got:\n{}",
-            result
+            "Expected '+190 more' but got:\n{result}"
         );
         assert!(
             !result.contains("+5 more"),
@@ -448,8 +450,7 @@ diff --git a/b.rs b/b.rs
         let result = condense_unified_diff(&diff);
         assert!(
             !result.contains("more"),
-            "No overflow message expected for 8 changes, got:\n{}",
-            result
+            "No overflow message expected for 8 changes, got:\n{result}"
         );
     }
 
@@ -459,15 +460,15 @@ diff --git a/b.rs b/b.rs
         let mut a = Vec::new();
         let mut b = Vec::new();
         for i in 0..500 {
-            a.push(format!("line_{}", i));
+            a.push(format!("line_{i}"));
             if i % 3 == 0 {
-                b.push(format!("CHANGED_{}", i));
+                b.push(format!("CHANGED_{i}"));
             } else {
-                b.push(format!("line_{}", i));
+                b.push(format!("line_{i}"));
             }
         }
-        let a_refs: Vec<&str> = a.iter().map(|s| s.as_str()).collect();
-        let b_refs: Vec<&str> = b.iter().map(|s| s.as_str()).collect();
+        let a_refs: Vec<&str> = a.iter().map(std::string::String::as_str).collect();
+        let b_refs: Vec<&str> = b.iter().map(std::string::String::as_str).collect();
         let result = compute_diff(&a_refs, &b_refs);
 
         assert!(
@@ -483,11 +484,11 @@ diff --git a/b.rs b/b.rs
         let mut a = Vec::new();
         let mut b = Vec::new();
         for i in 0..100 {
-            a.push(format!("old_line_{}", i));
-            b.push(format!("new_line_{}", i));
+            a.push(format!("old_line_{i}"));
+            b.push(format!("new_line_{i}"));
         }
-        let a_refs: Vec<&str> = a.iter().map(|s| s.as_str()).collect();
-        let b_refs: Vec<&str> = b.iter().map(|s| s.as_str()).collect();
+        let a_refs: Vec<&str> = a.iter().map(std::string::String::as_str).collect();
+        let b_refs: Vec<&str> = b.iter().map(std::string::String::as_str).collect();
         let diff = compute_diff(&a_refs, &b_refs);
         let output = format_diff_changes(&diff);
 

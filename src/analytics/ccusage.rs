@@ -105,7 +105,7 @@ fn build_command() -> Option<Command> {
         .stderr(std::process::Stdio::null())
         .status();
 
-    if npx_check.map(|s| s.success()).unwrap_or(false) {
+    if npx_check.is_ok_and(|s| s.success()) {
         let mut cmd = resolved_command("npx");
         cmd.arg("--yes");
         cmd.arg("ccusage");
@@ -121,12 +121,11 @@ fn build_command() -> Option<Command> {
 /// Returns `Ok(Some(vec))` with parsed data on success
 /// Returns `Err` only on unexpected failures (JSON parse, etc.)
 pub fn fetch(granularity: Granularity) -> Result<Option<Vec<CcusagePeriod>>> {
-    let mut cmd = match build_command() {
-        Some(cmd) => cmd,
-        None => {
-            eprintln!("[warn] ccusage not found. Install: npm i -g ccusage (or use npx ccusage)");
-            return Ok(None);
-        }
+    let mut cmd = if let Some(cmd) = build_command() {
+        cmd
+    } else {
+        eprintln!("[warn] ccusage not found. Install: npm i -g ccusage (or use npx ccusage)");
+        return Ok(None);
     };
 
     let subcommand = match granularity {
@@ -138,11 +137,11 @@ pub fn fetch(granularity: Granularity) -> Result<Option<Vec<CcusagePeriod>>> {
     cmd.arg(subcommand)
         .arg("--json")
         .arg("--since")
-        .arg("20250101"); // 90 days back approx
+        .arg("20_250_101"); // 90 days back approx
 
     let result = match exec_capture(&mut cmd) {
         Err(e) => {
-            eprintln!("[warn] ccusage execution failed: {}", e);
+            eprintln!("[warn] ccusage execution failed: {e}");
             return Ok(None);
         }
         Ok(r) => r,

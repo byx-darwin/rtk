@@ -16,7 +16,7 @@ pub fn run(command: &str, verbose: u8) -> Result<i32> {
     let timer = tracking::TimedExecution::start();
 
     if verbose > 0 {
-        eprintln!("Running and summarizing: {}", command);
+        eprintln!("Running and summarizing: {command}");
     }
 
     let mut cmd = if cfg!(target_os = "windows") {
@@ -33,7 +33,7 @@ pub fn run(command: &str, verbose: u8) -> Result<i32> {
     let raw = format!("{}\n{}", result.stdout, result.stderr);
 
     let summary = summarize_output(&raw, command, result.success());
-    println!("{}", summary);
+    println!("{summary}");
     timer.track(command, "rtk summary", &raw, &summary);
     Ok(result.exit_code)
 }
@@ -143,12 +143,12 @@ fn summarize_tests(output: &str, result: &mut Vec<String>) {
         }
     }
 
-    result.push(format!("   [ok] {} passed", passed));
+    result.push(format!("   [ok] {passed} passed"));
     if failed > 0 {
-        result.push(format!("   [FAIL] {} failed", failed));
+        result.push(format!("   [FAIL] {failed} failed"));
     }
     if skipped > 0 {
-        result.push(format!("   skip {} skipped", skipped));
+        result.push(format!("   skip {skipped} skipped"));
     }
 
     if !failures.is_empty() {
@@ -185,13 +185,13 @@ fn summarize_build(output: &str, result: &mut Vec<String>) {
     }
 
     if compiled > 0 {
-        result.push(format!("   {} crates/files compiled", compiled));
+        result.push(format!("   {compiled} crates/files compiled"));
     }
     if errors > 0 {
-        result.push(format!("   [error] {} errors", errors));
+        result.push(format!("   [error] {errors} errors"));
     }
     if warnings > 0 {
-        result.push(format!("   [warn] {} warnings", warnings));
+        result.push(format!("   [warn] {warnings} warnings"));
     }
     if errors == 0 && warnings == 0 {
         result.push("   [ok] Build successful".to_string());
@@ -224,9 +224,9 @@ fn summarize_logs_quick(output: &str, result: &mut Vec<String>) {
         }
     }
 
-    result.push(format!("   [error] {} errors", errors));
-    result.push(format!("   [warn] {} warnings", warnings));
-    result.push(format!("   [info] {} info", info));
+    result.push(format!("   [error] {errors} errors"));
+    result.push(format!("   [warn] {warnings} warnings"));
+    result.push(format!("   [info] {info} info"));
 }
 
 fn summarize_list(output: &str, result: &mut Vec<String>) {
@@ -253,7 +253,7 @@ fn summarize_json(output: &str, result: &mut Vec<String>) {
             serde_json::Value::Object(obj) => {
                 result.push(format!("   Object with {} keys:", obj.len()));
                 for key in obj.keys().take(MAX_SUMMARY_KEYS) {
-                    result.push(format!("   • {}", key));
+                    result.push(format!("   • {key}"));
                 }
                 if obj.len() > MAX_SUMMARY_KEYS {
                     result.push(format!("   ... +{} more keys", obj.len() - MAX_SUMMARY_KEYS));
@@ -292,7 +292,7 @@ fn summarize_generic(output: &str, result: &mut Vec<String>) {
 }
 
 fn extract_number(text: &str, after: &str) -> Option<usize> {
-    let re = Regex::new(&format!(r"(\d+)\s*{}", after)).ok()?;
+    let re = Regex::new(&format!(r"(\d+)\s*{after}")).ok()?;
     re.captures(text)
         .and_then(|c| c.get(1))
         .and_then(|m| m.as_str().parse().ok())

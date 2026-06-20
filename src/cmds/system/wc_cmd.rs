@@ -61,7 +61,7 @@ fn detect_mode(args: &[String]) -> WcMode {
     let flags: Vec<&str> = args
         .iter()
         .filter(|a| a.starts_with('-'))
-        .map(|s| s.as_str())
+        .map(std::string::String::as_str)
         .collect();
 
     if flags.is_empty() {
@@ -142,7 +142,7 @@ fn format_single_line(line: &str, mode: &WcMode) -> String {
     match mode {
         WcMode::Lines | WcMode::Words | WcMode::Bytes | WcMode::Chars => {
             // First number is the only requested column
-            parts.first().map(|s| s.to_string()).unwrap_or_default()
+            parts.first().map(std::string::ToString::to_string).unwrap_or_default()
         }
         WcMode::Full => {
             if parts.len() >= 3 {

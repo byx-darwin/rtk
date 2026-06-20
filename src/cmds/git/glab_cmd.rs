@@ -20,6 +20,8 @@ use regex::Regex;
 use serde_json::Value;
 use std::process::Command;
 
+use std::fmt::Write;
+
 lazy_static! {
     static ref HTML_COMMENT_RE: Regex = Regex::new(r"(?s)<!--.*?-->").unwrap();
     static ref BADGE_LINE_RE: Regex =
@@ -328,13 +330,13 @@ fn format_mr_list(json: &Value, ultra_compact: bool) -> String {
         .collect();
     const MAX_LIST: usize = CAP_LIST;
     for line in all_lines.iter().take(MAX_LIST) {
-        filtered.push_str(&format!("{}\n", line));
+        let _ = writeln!(filtered, "{line}");
     }
     if all_lines.len() > MAX_LIST {
-        filtered.push_str(&format!("  … +{} more\n", all_lines.len() - MAX_LIST));
+        let _ = writeln!(filtered, "  … +{} more", all_lines.len() - MAX_LIST);
         let all_text = all_lines.join("\n");
         if let Some(hint) = crate::core::tee::force_tee_tail_hint(&all_text, "glab-mrs", MAX_LIST + 1) {
-            filtered.push_str(&format!("  {}\n", hint));
+            let _ = writeln!(filtered, "  {hint}");
         }
     }
 
@@ -364,21 +366,21 @@ fn format_mr_view(json: &Value, ultra_compact: bool) -> String {
     let icon = state_icon(state, ultra_compact);
 
     let mut filtered = String::new();
-    filtered.push_str(&format!("{} MR !{}: {}\n", icon, iid, title));
-    filtered.push_str(&format!("  {}\n", author));
+    let _ = writeln!(filtered, "{icon} MR !{iid}: {title}");
+    let _ = writeln!(filtered, "  {author}");
 
     let mergeable_str = match merge_status {
         "can_be_merged" => "[ok]",
         "cannot_be_merged" => "[conflict]",
         _ => "[?]",
     };
-    filtered.push_str(&format!("  {} | {}\n", state, mergeable_str));
-    filtered.push_str(&format!("  {} -> {}\n", source_branch, target_branch));
+    let _ = writeln!(filtered, "  {state} | {mergeable_str}");
+    let _ = writeln!(filtered, "  {source_branch} -> {target_branch}");
 
     if let Some(labels) = json["labels"].as_array() {
         let joined: Vec<&str> = labels.iter().filter_map(|v| v.as_str()).collect();
         if !joined.is_empty() {
-            filtered.push_str(&format!("  Labels: {}\n", joined.join(", ")));
+            let _ = writeln!(filtered, "  Labels: {}", joined.join(", "));
         }
     }
 
@@ -386,10 +388,10 @@ fn format_mr_view(json: &Value, ultra_compact: bool) -> String {
         let names: Vec<String> = reviewers
             .iter()
             .filter_map(|r| r["username"].as_str())
-            .map(|u| format!("@{}", u))
+            .map(|u| format!("@{u}"))
             .collect();
         if !names.is_empty() {
-            filtered.push_str(&format!("  Reviewers: {}\n", names.join(", ")));
+            let _ = writeln!(filtered, "  Reviewers: {}", names.join(", "));
         }
     }
 
@@ -397,11 +399,11 @@ fn format_mr_view(json: &Value, ultra_compact: bool) -> String {
         if !pipeline.is_null() {
             let pipeline_status = pipeline["status"].as_str().unwrap_or("unknown");
             let p_icon = pipeline_icon(pipeline_status, ultra_compact);
-            filtered.push_str(&format!("  Pipeline: {} {}\n", p_icon, pipeline_status));
+            let _ = writeln!(filtered, "  Pipeline: {p_icon} {pipeline_status}");
         }
     }
 
-    filtered.push_str(&format!("  {}\n", web_url));
+    let _ = writeln!(filtered, "  {web_url}");
 
     if let Some(desc) = json["description"].as_str() {
         if !desc.is_empty() {
@@ -409,7 +411,7 @@ fn format_mr_view(json: &Value, ultra_compact: bool) -> String {
             if !desc_filtered.is_empty() {
                 filtered.push('\n');
                 for line in desc_filtered.lines() {
-                    filtered.push_str(&format!("  {}\n", line));
+                    let _ = writeln!(filtered, "  {line}");
                 }
             }
         }
@@ -441,7 +443,7 @@ fn mr_view(args: &[String], _verbose: u8, ultra_compact: bool) -> Result<i32> {
         cmd.arg(arg);
     }
     let label = match mr_number_opt.as_deref() {
-        Some(id) => format!("mr view {}", id),
+        Some(id) => format!("mr view {id}"),
         None => "mr view".to_string(),
     };
     run_glab_json(cmd, &label, |json| format_mr_view(json, ultra_compact))
@@ -462,7 +464,7 @@ fn mr_create(args: &[String], _verbose: u8) -> Result<i32> {
             let url = stdout.trim();
             let mr_num = extract_mr_number(url).unwrap_or_default();
             let detail = if !mr_num.is_empty() {
-                format!("!{} {}", mr_num, url)
+                format!("!{mr_num} {url}")
             } else {
                 url.to_string()
             };
@@ -494,7 +496,7 @@ fn mr_diff(args: &[String], _verbose: u8) -> Result<i32> {
 }
 
 /// Generic MR action handler for merge/approve/note/update.
-/// Uses extract_identifier_and_extra_args to correctly find the MR number
+/// Uses `extract_identifier_and_extra_args` to correctly find the MR number
 /// even when it appears after flags (e.g. `glab mr note -m "msg" 42`).
 fn mr_action(subcmd: &str, label: &str, args: &[String], _verbose: u8) -> Result<i32> {
     let mut cmd = resolved_command("glab");
@@ -504,13 +506,13 @@ fn mr_action(subcmd: &str, label: &str, args: &[String], _verbose: u8) -> Result
     }
 
     let mr_num = extract_identifier_and_extra_args(args)
-        .map(|(id, _)| format!("!{}", id))
+        .map(|(id, _)| format!("!{id}"))
         .unwrap_or_default();
     let label = label.to_string();
     runner::run_filtered(
         cmd,
         "glab",
-        &format!("mr {}", subcmd),
+        &format!("mr {subcmd}"),
         move |_stdout| ok_confirmation(&label, &mr_num),
         RunOptions::stdout_only().early_exit_on_failure(),
     )
@@ -561,13 +563,13 @@ fn format_issue_list(json: &Value, ultra_compact: bool) -> String {
         .collect();
     const MAX_LIST: usize = CAP_LIST;
     for line in all_lines.iter().take(MAX_LIST) {
-        filtered.push_str(&format!("{}\n", line));
+        let _ = writeln!(filtered, "{line}");
     }
     if all_lines.len() > MAX_LIST {
-        filtered.push_str(&format!("  … +{} more\n", all_lines.len() - MAX_LIST));
+        let _ = writeln!(filtered, "  … +{} more", all_lines.len() - MAX_LIST);
         let all_text = all_lines.join("\n");
         if let Some(hint) = crate::core::tee::force_tee_tail_hint(&all_text, "glab-issues", MAX_LIST + 1) {
-            filtered.push_str(&format!("  {}\n", hint));
+            let _ = writeln!(filtered, "  {hint}");
         }
     }
 
@@ -600,10 +602,10 @@ fn format_issue_view(json: &Value) -> String {
     };
 
     let mut filtered = String::new();
-    filtered.push_str(&format!("{} Issue #{}: {}\n", icon, iid, title));
-    filtered.push_str(&format!("  Author: @{}\n", author));
-    filtered.push_str(&format!("  Status: {}\n", state));
-    filtered.push_str(&format!("  URL: {}\n", web_url));
+    let _ = writeln!(filtered, "{icon} Issue #{iid}: {title}");
+    let _ = writeln!(filtered, "  Author: @{author}");
+    let _ = writeln!(filtered, "  Status: {state}");
+    let _ = writeln!(filtered, "  URL: {web_url}");
 
     if let Some(desc) = json["description"].as_str() {
         if !desc.is_empty() {
@@ -611,7 +613,7 @@ fn format_issue_view(json: &Value) -> String {
             if !desc_filtered.is_empty() {
                 filtered.push_str("\n  Description:\n");
                 for line in desc_filtered.lines() {
-                    filtered.push_str(&format!("    {}\n", line));
+                    let _ = writeln!(filtered, "    {line}");
                 }
             }
         }
@@ -642,7 +644,7 @@ fn issue_view(args: &[String], _verbose: u8) -> Result<i32> {
         cmd.arg(arg);
     }
     let label = match issue_number_opt.as_deref() {
-        Some(id) => format!("issue view {}", id),
+        Some(id) => format!("issue view {id}"),
         None => "issue view".to_string(),
     };
     run_glab_json(cmd, &label, format_issue_view)
@@ -683,20 +685,20 @@ fn format_ci_list(json: &Value, ultra_compact: bool) -> String {
             let status = pipeline["status"].as_str().unwrap_or("???");
             let ref_name = pipeline["ref"].as_str().unwrap_or("???");
             let icon = pipeline_icon(status, ultra_compact);
-            format!("  {} #{} {} ({})", icon, id, status, ref_name)
+            format!("  {icon} #{id} {status} ({ref_name})")
         })
         .collect();
     const MAX_CI_LIST: usize = CAP_WARNINGS;
     for line in all_lines.iter().take(MAX_CI_LIST) {
-        filtered.push_str(&format!("{}\n", line));
+        let _ = writeln!(filtered, "{line}");
     }
     if all_lines.len() > MAX_CI_LIST {
-        filtered.push_str(&format!("  … +{} more\n", all_lines.len() - MAX_CI_LIST));
+        let _ = writeln!(filtered, "  … +{} more", all_lines.len() - MAX_CI_LIST);
         let all_text = all_lines.join("\n");
         if let Some(hint) =
             crate::core::tee::force_tee_tail_hint(&all_text, "glab-pipelines", MAX_CI_LIST + 1)
         {
-            filtered.push_str(&format!("  {}\n", hint));
+            let _ = writeln!(filtered, "  {hint}");
         }
     }
     filtered
@@ -738,9 +740,9 @@ fn format_ci_status(raw: &str, ultra_compact: bool) -> String {
 
         if !icon.is_empty() {
             any_keyword_matched = true;
-            filtered.push_str(&format!("{} {}\n", icon, trimmed));
+            let _ = writeln!(filtered, "{icon} {trimmed}");
         } else {
-            filtered.push_str(&format!("  {}\n", trimmed));
+            let _ = writeln!(filtered, "  {trimmed}");
         }
     }
 
@@ -884,9 +886,9 @@ fn format_release_list(raw: &str) -> Option<String> {
         let created = parts[2].trim();
 
         if name == tag {
-            filtered.push_str(&format!("  {} ({})\n", name, created));
+            let _ = writeln!(filtered, "  {name} ({created})");
         } else {
-            filtered.push_str(&format!("  {} [{}] ({})\n", name, tag, created));
+            let _ = writeln!(filtered, "  {name} [{tag}] ({created})");
         }
 
         count += 1;
@@ -1145,10 +1147,7 @@ mod tests {
         let savings = 100.0 - (output_tokens as f64 / input_tokens as f64 * 100.0);
         assert!(
             savings >= 60.0,
-            "MR list: expected >=60% savings, got {:.1}% ({} -> {} tokens)",
-            savings,
-            input_tokens,
-            output_tokens
+            "MR list: expected >=60% savings, got {savings:.1}% ({input_tokens} -> {output_tokens} tokens)"
         );
     }
 
@@ -1182,10 +1181,7 @@ mod tests {
         let savings = 100.0 - (output_tokens as f64 / input_tokens as f64 * 100.0);
         assert!(
             savings >= 60.0,
-            "Issue list: expected >=60% savings, got {:.1}% ({} -> {} tokens)",
-            savings,
-            input_tokens,
-            output_tokens
+            "Issue list: expected >=60% savings, got {savings:.1}% ({input_tokens} -> {output_tokens} tokens)"
         );
     }
 
@@ -1360,10 +1356,7 @@ mod tests {
         // Release list text is already compact (tab-separated); savings are modest.
         assert!(
             savings >= 20.0,
-            "Release list: expected >=20% savings, got {:.1}% ({} -> {} tokens)",
-            savings,
-            input_tokens,
-            output_tokens
+            "Release list: expected >=20% savings, got {savings:.1}% ({input_tokens} -> {output_tokens} tokens)"
         );
     }
 
@@ -1413,10 +1406,7 @@ mod tests {
         // CI trace preserves build output; savings come from stripping boilerplate.
         assert!(
             savings >= 30.0,
-            "CI trace: expected >=30% savings, got {:.1}% ({} -> {} tokens)",
-            savings,
-            input_tokens,
-            output_tokens
+            "CI trace: expected >=30% savings, got {savings:.1}% ({input_tokens} -> {output_tokens} tokens)"
         );
     }
 
@@ -1452,10 +1442,7 @@ mod tests {
         // Release view is already short; savings come from stripping SOURCES URLs and noise.
         assert!(
             savings >= 20.0,
-            "Release view: expected >=20% savings, got {:.1}% ({} -> {} tokens)",
-            savings,
-            input_tokens,
-            output_tokens
+            "Release view: expected >=20% savings, got {savings:.1}% ({input_tokens} -> {output_tokens} tokens)"
         );
     }
 
@@ -1548,8 +1535,7 @@ mod tests {
         let output = format_mr_view(&parse_fixture(MR_VIEW_FULL), false);
         assert!(
             output.contains("feat/widget -> main"),
-            "expected branches line, got:\n{}",
-            output
+            "expected branches line, got:\n{output}"
         );
     }
 
@@ -1558,8 +1544,7 @@ mod tests {
         let output = format_mr_view(&parse_fixture(MR_VIEW_FULL), false);
         assert!(
             output.contains("Labels: enhancement, cli"),
-            "expected labels line, got:\n{}",
-            output
+            "expected labels line, got:\n{output}"
         );
     }
 
@@ -1568,8 +1553,7 @@ mod tests {
         let output = format_mr_view(&parse_fixture(MR_VIEW_FULL), false);
         assert!(
             output.contains("Reviewers: @bob_review, @carol_review"),
-            "expected reviewers line, got:\n{}",
-            output
+            "expected reviewers line, got:\n{output}"
         );
     }
 
@@ -1597,8 +1581,7 @@ mod tests {
         // merge_status="can_be_merged" -> "[ok]" (text tag, no emoji)
         assert!(
             output.contains("opened | [ok]"),
-            "expected text-tag mergeable indicator, got:\n{}",
-            output
+            "expected text-tag mergeable indicator, got:\n{output}"
         );
         // And no emoji anywhere in the rendered output
         assert!(!output.contains('✅'));

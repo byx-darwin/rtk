@@ -10,6 +10,8 @@ use serde_json::Value;
 use std::ffi::OsString;
 use std::process::Command;
 
+use std::fmt::Write;
+
 #[derive(Debug, Clone, Copy)]
 pub enum ContainerCmd {
     DockerPs,
@@ -44,7 +46,7 @@ where
         |stdout| match serde_json::from_str::<Value>(stdout) {
             Ok(json) => filter_fn(&json),
             Err(e) => {
-                eprintln!("[rtk] kubectl: JSON parse failed: {}", e);
+                eprintln!("[rtk] kubectl: JSON parse failed: {e}");
                 stdout.to_string()
             }
         },
@@ -79,7 +81,7 @@ fn docker_ps(_verbose: u8) -> Result<i32> {
 
     if stdout.trim().is_empty() {
         rtk.push_str("[docker] 0 containers");
-        println!("{}", rtk);
+        println!("{rtk}");
         timer.track("docker ps", "rtk docker ps", &raw, &rtk);
         return Ok(0);
     }
@@ -91,19 +93,19 @@ fn docker_ps(_verbose: u8) -> Result<i32> {
         .filter_map(|line| format_container_line(line, true))
         .collect();
 
-    rtk.push_str(&format!("[docker] {} containers:\n", lines.len()));
+    let _ = writeln!(rtk, "[docker] {} containers:", lines.len());
     for entry in lines.iter().take(MAX_CONTAINERS) {
         rtk.push_str(entry);
     }
     if lines.len() > MAX_CONTAINERS {
-        rtk.push_str(&format!("  … +{} more\n", lines.len() - MAX_CONTAINERS));
+        let _ = writeln!(rtk, "  … +{} more", lines.len() - MAX_CONTAINERS);
         let full: String = lines.concat();
         if let Some(hint) = crate::core::tee::force_tee_hint(&full, "docker-ps") {
-            rtk.push_str(&format!("{}\n", hint));
+            let _ = writeln!(rtk, "{hint}");
         }
     }
 
-    print!("{}", rtk);
+    print!("{rtk}");
     timer.track("docker ps", "rtk docker ps", &raw, &rtk);
     Ok(0)
 }
@@ -148,39 +150,33 @@ fn docker_ps_all(_verbose: u8) -> Result<i32> {
     let truncated = running_lines.len() > MAX_CONTAINERS || stopped_lines.len() > MAX_CONTAINERS;
 
     let mut rtk = String::new();
-    rtk.push_str(&format!("[docker] {} running:\n", running_lines.len()));
+    let _ = writeln!(rtk, "[docker] {} running:", running_lines.len());
     for l in running_lines.iter().take(MAX_CONTAINERS) {
         rtk.push_str(l);
     }
     if running_lines.len() > MAX_CONTAINERS {
-        rtk.push_str(&format!(
-            "  … +{} more\n",
-            running_lines.len() - MAX_CONTAINERS
-        ));
+        let _ = writeln!(rtk, "  … +{} more",
+running_lines.len() - MAX_CONTAINERS);
     }
     if !stopped_lines.is_empty() {
-        rtk.push_str(&format!(
-            "[docker] {} stopped/exited:\n",
-            stopped_lines.len()
-        ));
+        let _ = writeln!(rtk, "[docker] {} stopped/exited:",
+stopped_lines.len());
         for l in stopped_lines.iter().take(MAX_CONTAINERS) {
             rtk.push_str(l);
         }
         if stopped_lines.len() > MAX_CONTAINERS {
-            rtk.push_str(&format!(
-                "  … +{} more\n",
-                stopped_lines.len() - MAX_CONTAINERS
-            ));
+            let _ = writeln!(rtk, "  … +{} more",
+stopped_lines.len() - MAX_CONTAINERS);
         }
     }
     if truncated {
         let full: String = running_lines.iter().chain(stopped_lines.iter()).cloned().collect();
         if let Some(hint) = crate::core::tee::force_tee_hint(&full, "docker-ps-a") {
-            rtk.push_str(&format!("{}\n", hint));
+            let _ = writeln!(rtk, "{hint}");
         }
     }
 
-    print!("{}", rtk);
+    print!("{rtk}");
     timer.track("docker ps -a", "rtk docker ps -a", &raw, &rtk);
     Ok(0)
 }
@@ -203,14 +199,13 @@ fn format_container_line_from_parts(parts: &[&str], with_ports: bool) -> Option<
         if ports == "-" {
             String::new()
         } else {
-            format!(" [{}]", ports)
+            format!(" [{ports}]")
         }
     } else {
         String::new()
     };
     Some(format!(
-        "  {} {} ({}) {}{}\n",
-        id, name, short_image, status, port_suffix
+        "  {id} {name} ({short_image}) {status}{port_suffix}\n"
     ))
 }
 
@@ -240,7 +235,7 @@ fn docker_images(_verbose: u8) -> Result<i32> {
 
     if lines.is_empty() {
         rtk.push_str("[docker] 0 images");
-        println!("{}", rtk);
+        println!("{rtk}");
         timer.track("docker images", "rtk docker images", &raw, &rtk);
         return Ok(0);
     }
@@ -264,13 +259,11 @@ fn docker_images(_verbose: u8) -> Result<i32> {
     let total_display = if total_size_mb > 1024.0 {
         format!("{:.1}GB", total_size_mb / 1024.0)
     } else {
-        format!("{:.0}MB", total_size_mb)
+        format!("{total_size_mb:.0}MB")
     };
-    rtk.push_str(&format!(
-        "[docker] {} images ({})\n",
-        lines.len(),
-        total_display
-    ));
+    let _ = writeln!(rtk, "[docker] {} images ({})",
+lines.len(),
+total_display);
 
     // a full image list is an inventory query, like pip list.
     const MAX_IMAGES: usize = CAP_INVENTORY;
@@ -280,7 +273,7 @@ fn docker_images(_verbose: u8) -> Result<i32> {
             let parts: Vec<&str> = line.split('\t').collect();
             let image = parts.first().copied().unwrap_or("");
             let size = parts.get(1).copied().unwrap_or("");
-            format!("  {} [{}]\n", image, size)
+            format!("  {image} [{size}]\n")
         })
         .collect();
 
@@ -293,19 +286,19 @@ fn docker_images(_verbose: u8) -> Result<i32> {
         rtk.push_str(l);
     }
     if image_lines.len() > MAX_IMAGES {
-        rtk.push_str(&format!("  … +{} more\n", image_lines.len() - MAX_IMAGES));
+        let _ = writeln!(rtk, "  … +{} more", image_lines.len() - MAX_IMAGES);
         if let Some(hint) = crate::core::tee::force_tee_tail_hint(&full_rtk, "docker-images", MAX_IMAGES + 2) {
-            rtk.push_str(&format!("{}\n", hint));
+            let _ = writeln!(rtk, "{hint}");
         }
     }
 
-    print!("{}", rtk);
+    print!("{rtk}");
     timer.track("docker images", "rtk docker images", &raw, &rtk);
     Ok(0)
 }
 
 fn docker_logs(args: &[String], _verbose: u8) -> Result<i32> {
-    let container = args.first().map(|s| s.as_str()).unwrap_or("");
+    let container = args.first().map(std::string::String::as_str).unwrap_or("");
     if container.is_empty() {
         println!("Usage: rtk docker logs <container>");
         return Ok(0);
@@ -314,7 +307,7 @@ fn docker_logs(args: &[String], _verbose: u8) -> Result<i32> {
     let mut cmd = resolved_command("docker");
     cmd.args(["logs", "--tail", "100", container]);
 
-    let label = format!("logs {}", container);
+    let label = format!("logs {container}");
     runner::run_filtered(
         cmd,
         "docker",
@@ -361,11 +354,11 @@ fn format_kubectl_pods(json: &Value) -> String {
             "Running" => running += 1,
             "Pending" => {
                 pending += 1;
-                issues.push(format!("{}/{} Pending", ns, name));
+                issues.push(format!("{ns}/{name} Pending"));
             }
             "Failed" | "Error" => {
                 failed += 1;
-                issues.push(format!("{}/{} {}", ns, name, phase));
+                issues.push(format!("{ns}/{name} {phase}"));
             }
             _ => {
                 if let Some(containers) = pod["status"]["containerStatuses"].as_array() {
@@ -373,7 +366,7 @@ fn format_kubectl_pods(json: &Value) -> String {
                         if let Some(w) = c["state"]["waiting"]["reason"].as_str() {
                             if w.contains("CrashLoop") || w.contains("Error") {
                                 failed += 1;
-                                issues.push(format!("{}/{} {}", ns, name, w));
+                                issues.push(format!("{ns}/{name} {w}"));
                             }
                         }
                     }
@@ -384,16 +377,16 @@ fn format_kubectl_pods(json: &Value) -> String {
 
     let mut parts = Vec::new();
     if running > 0 {
-        parts.push(format!("{}", running));
+        parts.push(format!("{running}"));
     }
     if pending > 0 {
-        parts.push(format!("{} pending", pending));
+        parts.push(format!("{pending} pending"));
     }
     if failed > 0 {
-        parts.push(format!("{} [x]", failed));
+        parts.push(format!("{failed} [x]"));
     }
     if restarts_total > 0 {
-        parts.push(format!("{} restarts", restarts_total));
+        parts.push(format!("{restarts_total} restarts"));
     }
 
     let mut out = format!("{} pods: {}\n", pods.len(), parts.join(", "));
@@ -401,15 +394,15 @@ fn format_kubectl_pods(json: &Value) -> String {
         const MAX_PODS_ISSUES: usize = CAP_WARNINGS;
         out.push_str("[warn] Issues:\n");
         for issue in issues.iter().take(MAX_PODS_ISSUES) {
-            out.push_str(&format!("  {}\n", issue));
+            let _ = writeln!(out, "  {issue}");
         }
         if issues.len() > MAX_PODS_ISSUES {
-            out.push_str(&format!("  … +{} more", issues.len() - MAX_PODS_ISSUES));
+            let _ = write!(out, "  … +{} more", issues.len() - MAX_PODS_ISSUES);
             let all_issues = issues.join("\n");
             if let Some(hint) =
                 crate::core::tee::force_tee_tail_hint(&all_issues, "kubectl-pods", MAX_PODS_ISSUES + 1)
             {
-                out.push_str(&format!(" {}", hint));
+                let _ = write!(out, " {hint}");
             }
         }
     }
@@ -448,9 +441,9 @@ fn format_kubectl_services(json: &Value) -> String {
                                 .or_else(|| p["targetPort"].as_str().and_then(|s| s.parse().ok()))
                                 .unwrap_or(port);
                             if port == target {
-                                format!("{}", port)
+                                format!("{port}")
                             } else {
-                                format!("{}→{}", port, target)
+                                format!("{port}→{target}")
                             }
                         })
                         .collect()
@@ -462,15 +455,15 @@ fn format_kubectl_services(json: &Value) -> String {
 
     const MAX_KUBECTL_SERVICES: usize = CAP_LIST;
     for line in all_lines.iter().take(MAX_KUBECTL_SERVICES) {
-        out.push_str(&format!("{}\n", line));
+        let _ = writeln!(out, "{line}");
     }
     if all_lines.len() > MAX_KUBECTL_SERVICES {
-        out.push_str(&format!("  … +{} more", all_lines.len() - MAX_KUBECTL_SERVICES));
+        let _ = write!(out, "  … +{} more", all_lines.len() - MAX_KUBECTL_SERVICES);
         let all_text = all_lines.join("\n");
         if let Some(hint) =
             crate::core::tee::force_tee_tail_hint(&all_text, "kubectl-services", MAX_KUBECTL_SERVICES + 1)
         {
-            out.push_str(&format!(" {}", hint));
+            let _ = write!(out, " {hint}");
         }
         out.push('\n');
     }
@@ -478,7 +471,7 @@ fn format_kubectl_services(json: &Value) -> String {
 }
 
 fn kubectl_logs(args: &[String], _verbose: u8) -> Result<i32> {
-    let pod = args.first().map(|s| s.as_str()).unwrap_or("");
+    let pod = args.first().map(std::string::String::as_str).unwrap_or("");
     if pod.is_empty() {
         println!("Usage: rtk kubectl logs <pod>");
         return Ok(0);
@@ -490,7 +483,7 @@ fn kubectl_logs(args: &[String], _verbose: u8) -> Result<i32> {
         cmd.arg(arg);
     }
 
-    let label = format!("logs {}", pod);
+    let label = format!("logs {pod}");
     runner::run_filtered(
         cmd,
         "kubectl",
@@ -539,10 +532,10 @@ pub fn format_compose_ps(raw: &str) -> String {
                 if compact == "-" {
                     String::new()
                 } else {
-                    format!(" [{}]", compact)
+                    format!(" [{compact}]")
                 }
             };
-            Some(format!("  {} ({}) {}{}", name, short_image, status, port_str))
+            Some(format!("  {name} ({short_image}) {status}{port_str}"))
         })
         .collect();
 
@@ -551,10 +544,10 @@ pub fn format_compose_ps(raw: &str) -> String {
         result.push('\n');
     }
     if all_formatted.len() > MAX_COMPOSE_SERVICES {
-        result.push_str(&format!("  … +{} more\n", all_formatted.len() - MAX_COMPOSE_SERVICES));
+        let _ = writeln!(result, "  … +{} more", all_formatted.len() - MAX_COMPOSE_SERVICES);
         let all_text = all_formatted.join("\n");
         if let Some(hint) = crate::core::tee::force_tee_tail_hint(&all_text, "compose-ps", MAX_COMPOSE_SERVICES + 1) {
-            result.push_str(&format!("  {}\n", hint));
+            let _ = writeln!(result, "  {hint}");
         }
     }
 
@@ -570,7 +563,7 @@ pub fn format_compose_logs(raw: &str) -> String {
     // docker compose logs prefixes each line with "service-N  | "
     // Use the existing log deduplication engine
     let analyzed = crate::log_cmd::run_stdin_str(raw);
-    format!("[compose] Logs:\n{}", analyzed)
+    format!("[compose] Logs:\n{analyzed}")
 }
 
 /// Format `docker compose build` output into compact summary
@@ -584,7 +577,7 @@ pub fn format_compose_build(raw: &str) -> String {
     // Extract the summary line: "[+] Building 12.3s (8/8) FINISHED"
     for line in raw.lines() {
         if line.contains("Building") && line.contains("FINISHED") {
-            result.push_str(&format!("[compose] {}\n", line.trim()));
+            let _ = writeln!(result, "[compose] {}", line.trim());
             break;
         }
     }
@@ -592,7 +585,7 @@ pub fn format_compose_build(raw: &str) -> String {
     if result.is_empty() {
         // No FINISHED line found — might still be building or errored
         if let Some(line) = raw.lines().find(|l| l.contains("Building")) {
-            result.push_str(&format!("[compose] {}\n", line.trim()));
+            let _ = writeln!(result, "[compose] {}", line.trim());
         } else {
             result.push_str("[compose] Build:\n");
         }
@@ -615,7 +608,7 @@ pub fn format_compose_build(raw: &str) -> String {
     }
 
     if !services.is_empty() {
-        result.push_str(&format!("  Services: {}\n", services.join(", ")));
+        let _ = writeln!(result, "  Services: {}", services.join(", "));
     }
 
     // Count build steps (lines starting with " => ")
@@ -624,7 +617,7 @@ pub fn format_compose_build(raw: &str) -> String {
         .filter(|l| l.trim_start().starts_with("=> "))
         .count();
     if step_count > 0 {
-        result.push_str(&format!("  Steps: {}", step_count));
+        let _ = write!(result, "  Steps: {step_count}");
     }
 
     result.trim_end().to_string()
@@ -688,11 +681,11 @@ pub fn run_compose_ps(all: bool, verbose: u8) -> Result<i32> {
     let structured = result.stdout;
 
     if verbose > 0 {
-        eprintln!("raw docker compose ps:\n{}", raw);
+        eprintln!("raw docker compose ps:\n{raw}");
     }
 
     let rtk = format_compose_ps(&structured);
-    println!("{}", rtk);
+    println!("{rtk}");
     let label = if all { "docker compose ps -a" } else { "docker compose ps" };
     let rtk_label = if all { "rtk docker compose ps -a" } else { "rtk docker compose ps" };
     timer.track(label, rtk_label, &raw, &rtk);
@@ -711,10 +704,10 @@ pub fn run_compose_logs(service: Option<&str>, tail: u32, verbose: u8) -> Result
     runner::run_filtered(
         cmd,
         "docker",
-        &format!("compose logs {}", svc_label),
+        &format!("compose logs {svc_label}"),
         |raw| {
             if verbose > 0 {
-                eprintln!("raw docker compose logs:\n{}", raw);
+                eprintln!("raw docker compose logs:\n{raw}");
             }
             format_compose_logs(raw)
         },
@@ -733,10 +726,10 @@ pub fn run_compose_build(service: Option<&str>, verbose: u8) -> Result<i32> {
     runner::run_filtered(
         cmd,
         "docker",
-        &format!("compose build {}", svc_label),
+        &format!("compose build {svc_label}"),
         |raw| {
             if verbose > 0 {
-                eprintln!("raw docker compose build:\n{}", raw);
+                eprintln!("raw docker compose build:\n{raw}");
             }
             format_compose_build(raw)
         },
@@ -806,7 +799,7 @@ mod tests {
                    api-1\tnode:20\tUp 2 hours\t0.0.0.0:3000->3000/tcp\n\
                    db-1\tpostgres:16\tUp 2 hours\t0.0.0.0:5432->5432/tcp";
         let out = format_compose_ps(raw);
-        assert!(out.contains("3"), "should show container count");
+        assert!(out.contains('3'), "should show container count");
         assert!(out.contains("web"), "should show service name");
         assert!(out.contains("api"), "should show service name");
         assert!(out.contains("db"), "should show service name");
@@ -817,13 +810,13 @@ mod tests {
     #[test]
     fn test_format_compose_ps_empty() {
         let out = format_compose_ps("");
-        assert!(out.contains("0"), "should show zero containers");
+        assert!(out.contains('0'), "should show zero containers");
     }
 
     #[test]
     fn test_format_compose_ps_whitespace_only() {
         let out = format_compose_ps("   \n  \n");
-        assert!(out.contains("0"), "should show zero containers");
+        assert!(out.contains('0'), "should show zero containers");
     }
 
     #[test]

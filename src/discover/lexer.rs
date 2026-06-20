@@ -534,7 +534,7 @@ mod tests {
 
     #[test]
     fn test_backslash_in_single_quotes() {
-        let tokens = tokenize(r#"echo 'hello\nworld'"#);
+        let tokens = tokenize(r"echo 'hello\nworld'");
         assert!(tokens.iter().any(|t| t.value.contains(r"\n")));
     }
 
@@ -716,8 +716,7 @@ mod tests {
             let tokens = tokenize(s);
             assert!(
                 tokens.iter().any(|t| t.kind == TokenKind::Shellism),
-                "{} should produce Shellism",
-                s
+                "{s} should produce Shellism"
             );
         }
     }

@@ -18,17 +18,17 @@ pub struct ExtractedCommand {
     pub session_id: String,
     /// Actual output content (first ~1000 chars for error detection)
     pub output_content: Option<String>,
-    /// Whether the tool_result indicated an error
+    /// Whether the `tool_result` indicated an error
     pub is_error: bool,
     /// Chronological sequence index within the session
     #[allow(dead_code)]
     pub sequence_index: usize,
 }
 
-/// Trait for session providers (Claude Code, OpenCode, etc.).
+/// Trait for session providers (Claude Code, `OpenCode`, etc.).
 ///
 /// Note: Cursor Agent transcripts use a text-only format without structured
-/// tool_use/tool_result blocks, so command extraction is not possible.
+/// `tool_use/tool_result` blocks, so command extraction is not possible.
 /// Use `rtk gain` to track savings for Cursor sessions instead.
 pub trait SessionProvider {
     fn discover_sessions(
@@ -62,7 +62,7 @@ impl ClaudeProvider {
 
         let cutoff = since_days.map(|days| {
             SystemTime::now()
-                .checked_sub(Duration::from_secs(days * 86400))
+                .checked_sub(Duration::from_secs(days * 86_400))
                 .unwrap_or(SystemTime::UNIX_EPOCH)
         });
 
@@ -90,7 +90,7 @@ impl ClaudeProvider {
             for walk_entry in WalkDir::new(&path)
                 .follow_links(false)
                 .into_iter()
-                .filter_map(|e| e.ok())
+                .filter_map(std::result::Result::ok)
             {
                 let file_path = walk_entry.path();
                 if file_path.extension().and_then(|e| e.to_str()) != Some("jsonl") {
@@ -226,7 +226,7 @@ impl SessionProvider for ClaudeProvider {
                                     let output_len = content.len();
                                     let is_error = block
                                         .get("is_error")
-                                        .and_then(|e| e.as_bool())
+                                        .and_then(serde_json::Value::as_bool)
                                         .unwrap_or(false);
 
                                     // Store first ~1000 chars of content for error detection
@@ -250,8 +250,9 @@ impl SessionProvider for ClaudeProvider {
         for (tool_id, command, sequence_index) in pending_tool_uses {
             let (output_len, output_content, is_error) = tool_results
                 .get(&tool_id)
-                .map(|(len, content, err)| (Some(*len), Some(content.clone()), *err))
-                .unwrap_or((None, None, false));
+                .map_or((None, None, false), |(len, content, err)| {
+                    (Some(*len), Some(content.clone()), *err)
+                });
 
             commands.push(ExtractedCommand {
                 command,
@@ -275,7 +276,7 @@ mod tests {
     fn make_jsonl(lines: &[&str]) -> tempfile::NamedTempFile {
         let mut f = tempfile::NamedTempFile::new().unwrap();
         for line in lines {
-            writeln!(f, "{}", line).unwrap();
+            writeln!(f, "{line}").unwrap();
         }
         f.flush().unwrap();
         f
@@ -384,7 +385,7 @@ mod tests {
 
     #[test]
     fn test_encode_project_path_underscore() {
-        // Claude Code also replaces '_' with '-' (https://github.com/anthropics/claude-code/issues/24067)
+        // Claude Code also replaces '_' with '-' (https://github.com/anthropics/claude-code/issues/24_067)
         assert_eq!(
             ClaudeProvider::encode_project_path("/home/chris/2_project-files/proj"),
             "-home-chris-2-project-files-proj"
@@ -393,7 +394,7 @@ mod tests {
 
     #[test]
     fn test_encode_project_path_non_ascii() {
-        // Non-ASCII characters are each replaced with '-' (https://github.com/anthropics/claude-code/issues/40946)
+        // Non-ASCII characters are each replaced with '-' (https://github.com/anthropics/claude-code/issues/40_946)
         // '/home/user/' + '外' + '主' + '/app' -> '-home-user' + '-' + '-' + '-' + '-' + 'app'
         assert_eq!(
             ClaudeProvider::encode_project_path("/home/user/\u{5916}\u{4e3b}/app"),

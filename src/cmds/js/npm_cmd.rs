@@ -76,11 +76,10 @@ const NPM_SUBCOMMANDS: &[&str] = &[
 pub fn run(args: &[String], verbose: u8, skip_env: bool) -> Result<i32> {
     // Determine if this is "npm run <script>" or another npm subcommand (install, list, etc.)
     // Only inject "run" when args look like a script name, not a known npm subcommand.
-    let first_arg = args.first().map(|s| s.as_str());
+    let first_arg = args.first().map(std::string::String::as_str);
     let is_run_explicit = first_arg == Some("run");
     let is_npm_subcommand = first_arg
-        .map(|a| NPM_SUBCOMMANDS.contains(&a) || a.starts_with('-'))
-        .unwrap_or(false);
+        .is_some_and(|a| NPM_SUBCOMMANDS.contains(&a) || a.starts_with('-'));
 
     let mut effective_args: Vec<String> = Vec::with_capacity(args.len() + 1);
     if is_run_explicit || is_npm_subcommand {
@@ -120,7 +119,7 @@ fn run_filtered(name: &str, args: &[String], verbose: u8, skip_env: bool) -> Res
 
     let args_display = args.join(" ");
     if verbose > 0 {
-        eprintln!("Running: {} {}", name, args_display);
+        eprintln!("Running: {name} {args_display}");
     }
 
     runner::run_filtered(
@@ -173,7 +172,7 @@ mod tests {
 
     #[test]
     fn test_filter_npm_output() {
-        let output = r#"
+        let output = r"
 > project@1.0.0 build
 > next build
 
@@ -182,7 +181,7 @@ npm notice
 
    Creating an optimized production build...
    ✓ Build completed
-"#;
+";
         let result = filter_npm_output(output);
         assert!(!result.contains("npm WARN"));
         assert!(!result.contains("npm notice"));
@@ -197,8 +196,7 @@ npm notice
             let first = args.first().copied();
             let is_run_explicit = first == Some("run");
             let is_subcommand = first
-                .map(|a| NPM_SUBCOMMANDS.contains(&a) || a.starts_with('-'))
-                .unwrap_or(false);
+                .is_some_and(|a| NPM_SUBCOMMANDS.contains(&a) || a.starts_with('-'));
             !is_run_explicit && !is_subcommand
         }
 
@@ -206,8 +204,7 @@ npm notice
         for subcmd in NPM_SUBCOMMANDS {
             assert!(
                 !needs_run_injection(&[subcmd]),
-                "'npm {}' should NOT inject 'run'",
-                subcmd
+                "'npm {subcmd}' should NOT inject 'run'"
             );
         }
 
@@ -215,8 +212,7 @@ npm notice
         for script in &["build", "dev", "lint", "typecheck", "deploy"] {
             assert!(
                 needs_run_injection(&[script]),
-                "'npm {}' SHOULD inject 'run'",
-                script
+                "'npm {script}' SHOULD inject 'run'"
             );
         }
 

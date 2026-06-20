@@ -143,9 +143,7 @@ fn collect_test_results(
                             .iter()
                             .find(|r| r.status == "failed" || r.status == "timedOut")
                     })
-                    .and_then(|r| r.errors.first())
-                    .map(|e| e.message.clone())
-                    .unwrap_or_else(|| "Test failed".to_string());
+                    .and_then(|r| r.errors.first()).map_or_else(|| "Test failed".to_string(), |e| e.message.clone());
 
                 failures.push(TestFailure {
                     test_name: spec.title.clone(),
@@ -196,7 +194,7 @@ fn extract_playwright_regex(output: &str) -> Option<TestResult> {
         Some(match unit {
             "ms" => value as u64,
             "s" => (value * 1000.0) as u64,
-            "m" => (value * 60000.0) as u64,
+            "m" => (value * 60_000.0) as u64,
             _ => value as u64,
         })
     });
@@ -266,7 +264,7 @@ pub fn run(args: &[String], verbose: u8) -> Result<i32> {
     };
 
     // Only inject --reporter=json for `playwright test` runs
-    let is_test = args.first().map(|a| a == "test").unwrap_or(false);
+    let is_test = args.first().is_some_and(|a| a == "test");
     if is_test {
         cmd.arg("test");
         cmd.arg("--reporter=json");
@@ -315,9 +313,9 @@ pub fn run(args: &[String], verbose: u8) -> Result<i32> {
     };
 
     if let Some(hint) = crate::core::tee::tee_and_hint(&raw, "playwright", result.exit_code) {
-        println!("{}\n{}", filtered, hint);
+        println!("{filtered}\n{hint}");
     } else {
-        println!("{}", filtered);
+        println!("{filtered}");
     }
 
     timer.track(
@@ -391,7 +389,7 @@ mod tests {
 
     #[test]
     fn test_playwright_parser_json_float_duration() {
-        // Real Playwright output uses float duration (e.g. 3519.7039999999997)
+        // Real Playwright output uses float duration (e.g. 3519.7_039_999_999_997)
         let json = r#"{
             "stats": {
                 "startTime": "2026-02-18T10:17:53.187Z",
@@ -399,7 +397,7 @@ mod tests {
                 "unexpected": 0,
                 "skipped": 0,
                 "flaky": 0,
-                "duration": 3519.7039999999997
+                "duration": 3519.7_039_999_999_997
             },
             "suites": [],
             "errors": []

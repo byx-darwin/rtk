@@ -1,6 +1,7 @@
 //! Matches shell commands against known RTK rewrite rules to decide how to handle them.
 
-use lazy_static::lazy_static;
+use std::sync::LazyLock;
+
 use regex::{Regex, RegexSet};
 
 use super::lexer::{split_on_operators, tokenize, TokenKind};
@@ -22,7 +23,8 @@ pub enum Classification {
     Ignored,
 }
 
-/// Average token counts per category for estimation when no output_len available.
+/// Average token counts per category for estimation when no `output_len` available.
+#[must_use]
 pub fn category_avg_tokens(category: &str, subcmd: &str) -> usize {
     match category {
         "Git" => match subcmd {
@@ -37,41 +39,43 @@ pub fn category_avg_tokens(category: &str, subcmd: &str) -> usize {
         "Files" => 100,
         "Build" => 300,
         "Infra" => 120,
-        "Network" => 150,
-        "GitHub" => 200,
-        "GitLab" => 200,
-        "PackageManager" => 150,
         _ => 150,
     }
 }
 
-lazy_static! {
-    static ref REGEX_SET: RegexSet =
-        RegexSet::new(RULES.iter().map(|r| r.pattern)).expect("invalid regex patterns");
-    static ref COMPILED: Vec<Regex> = RULES
+static REGEX_SET: LazyLock<RegexSet> = LazyLock::new(|| {
+    RegexSet::new(RULES.iter().map(|r| r.pattern)).expect("invalid regex patterns")
+});
+static COMPILED: LazyLock<Vec<Regex>> = LazyLock::new(|| {
+    RULES
         .iter()
         .map(|r| Regex::new(r.pattern).expect("invalid regex"))
-        .collect();
-    static ref ENV_PREFIX: Regex = {
-        let double_quoted = r#""(?:[^"\\]|\\.)*""#;
-        let single_quoted = r#"'(?:[^'\\]|\\.)*'"#;
-        let unquoted = r#"[^\s]*"#;
-        let env_value = format!("(?:{}|{}|{})", double_quoted, single_quoted, unquoted);
-        let env_assign = format!(r#"[A-Z_][A-Z0-9_]*={}"#, env_value);
-        Regex::new(&format!(r#"^(?:sudo\s+|env\s+|{}\s+)+"#, env_assign)).unwrap()
-    };
-    static ref GIT_GLOBAL_OPT: Regex =
-        Regex::new(r"^(?:(?:-C\s+\S+|-c\s+\S+|--git-dir(?:=\S+|\s+\S+)|--work-tree(?:=\S+|\s+\S+)|--no-pager|--no-optional-locks|--bare|--literal-pathspecs)\s+)+").unwrap();
-    static ref HEAD_N: Regex = Regex::new(r"^head\s+-(\d+)\s+(\S+)$").unwrap();
-    static ref HEAD_LINES: Regex = Regex::new(r"^head\s+--lines=(\d+)\s+(\S+)$").unwrap();
-    static ref TAIL_N: Regex = Regex::new(r"^tail\s+-(\d+)\s+(\S+)$").unwrap();
-    static ref TAIL_N_SPACE: Regex = Regex::new(r"^tail\s+-n\s+(\d+)\s+(\S+)$").unwrap();
-    static ref TAIL_LINES_EQ: Regex = Regex::new(r"^tail\s+--lines=(\d+)\s+(\S+)$").unwrap();
-    static ref TAIL_LINES_SPACE: Regex = Regex::new(r"^tail\s+--lines\s+(\d+)\s+(\S+)$").unwrap();
-    /// Collapses `\`-continued lines into single logical lines.
-    static ref LINE_CONTINUATION_RE: Regex =
-        Regex::new(r"(?m)[ \t\x0B\x0C]*\\\r?\n[ \t\x0B\x0C]*").unwrap();
-}
+        .collect()
+});
+static ENV_PREFIX: LazyLock<Regex> = LazyLock::new(|| {
+    let double_quoted = r#""(?:[^"\\]|\\.)*""#;
+    let single_quoted = r"'(?:[^'\\]|\\.)*'";
+    let unquoted = r"[^\s]*";
+    let env_value = format!("(?:{double_quoted}|{single_quoted}|{unquoted})");
+    let env_assign = format!(r"[A-Z_][A-Z0-9_]*={env_value}");
+    Regex::new(&format!(r"^(?:sudo\s+|env\s+|{env_assign}\s+)+")).unwrap()
+});
+static GIT_GLOBAL_OPT: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"^(?:(?:-C\s+\S+|-c\s+\S+|--git-dir(?:=\S+|\s+\S+)|--work-tree(?:=\S+|\s+\S+)|--no-pager|--no-optional-locks|--bare|--literal-pathspecs)\s+)+").unwrap()
+});
+static HEAD_N: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^head\s+-(\d+)\s+(\S+)$").unwrap());
+static HEAD_LINES: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^head\s+--lines=(\d+)\s+(\S+)$").unwrap());
+static TAIL_N: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^tail\s+-(\d+)\s+(\S+)$").unwrap());
+static TAIL_N_SPACE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^tail\s+-n\s+(\d+)\s+(\S+)$").unwrap());
+static TAIL_LINES_EQ: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^tail\s+--lines=(\d+)\s+(\S+)$").unwrap());
+static TAIL_LINES_SPACE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^tail\s+--lines\s+(\d+)\s+(\S+)$").unwrap());
+/// Collapses `\`-continued lines into single logical lines.
+static LINE_CONTINUATION_RE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?m)[ \t\x0B\x0C]*\\\r?\n[ \t\x0B\x0C]*").unwrap());
 
 const GOLANGCI_GLOBAL_OPT_WITH_VALUE: &[&str] = &[
     "-c",
@@ -147,15 +151,13 @@ pub fn classify_command(cmd: &str) -> Classification {
                     .subcmd_status
                     .iter()
                     .find(|(s, _)| *s == subcmd)
-                    .map(|(_, st)| *st)
-                    .unwrap_or(RtkStatus::Existing);
+                    .map_or(RtkStatus::Existing, |(_, st)| *st);
 
                 let savings = rule
                     .subcmd_savings
                     .iter()
                     .find(|(s, _)| *s == subcmd)
-                    .map(|(_, pct)| *pct)
-                    .unwrap_or(rule.savings_pct);
+                    .map_or(rule.savings_pct, |(_, pct)| *pct);
 
                 (savings, status)
             } else {
@@ -210,12 +212,14 @@ fn extract_base_command(cmd: &str) -> &str {
 }
 
 /// Quote-aware heredoc detection — `<<` inside quotes is not a heredoc.
+#[must_use]
 pub fn has_heredoc(cmd: &str) -> bool {
     tokenize(cmd)
         .iter()
         .any(|t| t.kind == TokenKind::Redirect && t.value.starts_with("<<"))
 }
 
+#[must_use]
 pub fn split_command_chain(cmd: &str) -> Vec<&str> {
     let trimmed = cmd.trim();
     if trimmed.is_empty() {
@@ -290,7 +294,7 @@ fn parse_golangci_run_parts(cmd: &str) -> Option<GolangciRunParts<'_>> {
 
 fn split_golangci_flag_name(arg: &str) -> Option<&str> {
     if arg.starts_with("--") {
-        return Some(arg.split_once('=').map(|(flag, _)| flag).unwrap_or(arg));
+        return Some(arg.split_once('=').map_or(arg, |(flag, _)| flag));
     }
 
     if arg.starts_with('-') {
@@ -353,10 +357,12 @@ fn strip_absolute_path(cmd: &str) -> String {
     }
 }
 
+#[must_use]
 pub fn prefix_contains_rtk_disabled(prefix_part: &str) -> bool {
     prefix_part.contains("RTK_DISABLED=")
 }
 
+#[must_use]
 pub fn cmd_has_rtk_disabled_prefix(cmd: &str) -> bool {
     let (prefix_part, _) = strip_disabled_prefix(cmd);
     prefix_contains_rtk_disabled(prefix_part)
@@ -433,6 +439,7 @@ fn collapse_line_continuations(s: &str) -> std::borrow::Cow<'_, str> {
 /// This is the full-featured variant that accepts a [`RewriteConfig`]
 /// for controlling warning callbacks. See [`rewrite_command`] for the
 /// convenience wrapper.
+#[must_use]
 pub fn rewrite_command_with_config(
     cmd: &str,
     excluded: &[String],
@@ -469,6 +476,7 @@ pub fn rewrite_command_with_config(
 /// Handles compound commands (`&&`, `||`, `;`) by rewriting each segment independently.
 /// For pipes (`|`), only rewrites the left-hand command (pipe targets stay raw),
 /// but continues rewriting segments after subsequent `&&`/`||`/`;` operators.
+#[must_use]
 pub fn rewrite_command(
     cmd: &str,
     excluded: &[String],
@@ -545,17 +553,14 @@ fn rewrite_compound(
                             || (t.kind == TokenKind::Shellism && t.value == "&"))
                 });
 
-                match pipe_group_end {
-                    Some(next_op) => {
-                        result.push(' ');
-                        result.push_str(cmd[tok.offset..next_op.offset].trim());
-                        seg_start = next_op.offset;
-                    }
-                    None => {
-                        result.push(' ');
-                        result.push_str(cmd[tok.offset..].trim_start());
-                        return if any_changed { Some(result) } else { None };
-                    }
+                if let Some(next_op) = pipe_group_end {
+                    result.push(' ');
+                    result.push_str(cmd[tok.offset..next_op.offset].trim());
+                    seg_start = next_op.offset;
+                } else {
+                    result.push(' ');
+                    result.push_str(cmd[tok.offset..].trim_start());
+                    return if any_changed { Some(result) } else { None };
                 }
             }
             TokenKind::Shellism if tok.value == "&" => {
@@ -596,7 +601,7 @@ fn rewrite_line_range(cmd: &str) -> Option<String> {
         if let Some(caps) = re.captures(cmd) {
             let n = caps.get(1)?.as_str();
             let file = caps.get(2)?.as_str();
-            return Some(format!("rtk read {} --max-lines {}", file, n));
+            return Some(format!("rtk read {file} --max-lines {n}"));
         }
     }
     if cmd.starts_with("head -") {
@@ -611,7 +616,7 @@ fn rewrite_line_range(cmd: &str) -> Option<String> {
         if let Some(caps) = re.captures(cmd) {
             let n = caps.get(1)?.as_str();
             let file = caps.get(2)?.as_str();
-            return Some(format!("rtk read {} --tail-lines {}", file, n));
+            return Some(format!("rtk read {file} --tail-lines {n}"));
         }
     }
     None
@@ -634,8 +639,7 @@ fn compile_exclude_patterns(patterns: &[String], config: &RewriteConfig) -> Vec<
             if trimmed.is_empty() || trimmed == "^" {
                 if let Some(cb) = config.on_warning {
                     cb(&format!(
-                        "rtk: warning: ignoring trivial exclude_commands pattern '{}'",
-                        pattern
+                        "rtk: warning: ignoring trivial exclude_commands pattern '{pattern}'"
                     ));
                 }
                 return None;
@@ -650,8 +654,7 @@ fn compile_exclude_patterns(patterns: &[String], config: &RewriteConfig) -> Vec<
                 Err(e) => {
                     if let Some(cb) = config.on_warning {
                         cb(&format!(
-                            "rtk: warning: invalid exclude_commands pattern '{}': {}",
-                            pattern, e
+                            "rtk: warning: invalid exclude_commands pattern '{pattern}': {e}"
                         ));
                     }
                     ExcludePattern::Prefix(trimmed.to_string())
@@ -706,45 +709,16 @@ fn rewrite_segment_inner(
         return None;
     }
 
-    let (env_prefix, rest_after_env) = strip_disabled_prefix(trimmed);
-    if !env_prefix.is_empty() {
-        if env_prefix.contains("RTK_DISABLED=") {
-            if let Some(cb) = config.on_warning {
-                cb(
-                    "[rtk] RTK_DISABLED=1 detected — skipping filter for this command. \
-                    Remove RTK_DISABLED=1 to restore token savings.",
-                );
-            }
-            return None;
-        }
-        let rewritten = rewrite_segment_inner(
-            rest_after_env,
-            excluded,
-            transparent_prefixes,
-            depth + 1,
-            config,
-        )?;
-        return Some(format!("{}{}", env_prefix, rewritten));
+    if let Some(result) =
+        try_rewrite_env_prefix(trimmed, excluded, transparent_prefixes, depth, config)
+    {
+        return Some(result);
     }
 
-    for &prefix in SHELL_PREFIX_BUILTINS {
-        if let Some(rest) = strip_word_prefix(trimmed, prefix) {
-            if rest.is_empty() {
-                return None;
-            }
-            return rewrite_segment_inner(rest, excluded, transparent_prefixes, depth + 1, config)
-                .map(|rewritten| format!("{} {}", prefix, rewritten));
-        }
-    }
-
-    for prefix in transparent_prefixes {
-        if let Some(rest) = strip_word_prefix(trimmed, prefix) {
-            if rest.is_empty() {
-                return None;
-            }
-            return rewrite_segment_inner(rest, excluded, transparent_prefixes, depth + 1, config)
-                .map(|rewritten| format!("{} {}", prefix, rewritten));
-        }
+    if let Some(result) =
+        try_rewrite_prefixes(trimmed, excluded, transparent_prefixes, depth, config)
+    {
+        return Some(result);
     }
 
     let (cmd_part, redirect_suffix) = strip_trailing_redirects(trimmed);
@@ -754,7 +728,7 @@ fn rewrite_segment_inner(
     }
 
     if cmd_part.starts_with("head -") || cmd_part.starts_with("tail ") {
-        return rewrite_line_range(cmd_part).map(|r| format!("{}{}", r, redirect_suffix));
+        return rewrite_line_range(cmd_part).map(|r| format!("{r}{redirect_suffix}"));
     }
 
     if let Some(cmd_args) = cmd_part.strip_prefix("cat ") {
@@ -764,6 +738,77 @@ fn rewrite_segment_inner(
         }
     }
 
+    apply_rewrite_rule(cmd_part, excluded, redirect_suffix)
+}
+
+/// Handle env-var prefixes (like `FOO=1`) before the actual command.
+fn try_rewrite_env_prefix(
+    trimmed: &str,
+    excluded: &[ExcludePattern],
+    transparent_prefixes: &[String],
+    depth: usize,
+    config: &RewriteConfig,
+) -> Option<String> {
+    let (env_prefix, rest_after_env) = strip_disabled_prefix(trimmed);
+    if env_prefix.is_empty() {
+        return None;
+    }
+    if env_prefix.contains("RTK_DISABLED=") {
+        if let Some(cb) = config.on_warning {
+            cb(
+                "[rtk] RTK_DISABLED=1 detected -- skipping filter for this command. \
+                Remove RTK_DISABLED=1 to restore token savings.",
+            );
+        }
+        return None;
+    }
+    let rewritten = rewrite_segment_inner(
+        rest_after_env,
+        excluded,
+        transparent_prefixes,
+        depth + 1,
+        config,
+    )?;
+    Some(format!("{env_prefix}{rewritten}"))
+}
+
+/// Handle shell builtins (`noglob`, `command`, etc.) and transparent prefixes.
+fn try_rewrite_prefixes(
+    trimmed: &str,
+    excluded: &[ExcludePattern],
+    transparent_prefixes: &[String],
+    depth: usize,
+    config: &RewriteConfig,
+) -> Option<String> {
+    for &prefix in SHELL_PREFIX_BUILTINS {
+        if let Some(rest) = strip_word_prefix(trimmed, prefix) {
+            if rest.is_empty() {
+                return None;
+            }
+            return rewrite_segment_inner(rest, excluded, transparent_prefixes, depth + 1, config)
+                .map(|rewritten| format!("{prefix} {rewritten}"));
+        }
+    }
+
+    for prefix in transparent_prefixes {
+        if let Some(rest) = strip_word_prefix(trimmed, prefix) {
+            if rest.is_empty() {
+                return None;
+            }
+            return rewrite_segment_inner(rest, excluded, transparent_prefixes, depth + 1, config)
+                .map(|rewritten| format!("{prefix} {rewritten}"));
+        }
+    }
+
+    None
+}
+
+/// Apply the RTK rewrite rule to the command part.
+fn apply_rewrite_rule(
+    cmd_part: &str,
+    excluded: &[ExcludePattern],
+    redirect_suffix: &str,
+) -> Option<String> {
     let rtk_equivalent = match classify_command(cmd_part) {
         Classification::Supported { rtk_equivalent, .. } => {
             let stripped = ENV_PREFIX.replace(cmd_part, "");

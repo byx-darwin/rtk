@@ -21,7 +21,7 @@ pub enum Classification {
     Ignored,
 }
 
-/// Average token counts per category for estimation when no output_len available.
+/// Average token counts per category for estimation when no `output_len` available.
 pub fn category_avg_tokens(category: &str, subcmd: &str) -> usize {
     match category {
         "Git" => match subcmd {
@@ -53,11 +53,11 @@ lazy_static! {
         .collect();
     static ref ENV_PREFIX: Regex = {
         let double_quoted = r#""(?:[^"\\]|\\.)*""#;
-        let single_quoted = r#"'(?:[^'\\]|\\.)*'"#;
-        let unquoted = r#"[^\s]*"#;
-        let env_value = format!("(?:{}|{}|{})", double_quoted, single_quoted, unquoted);
-        let env_assign = format!(r#"[A-Z_][A-Z0-9_]*={}"#, env_value);
-        Regex::new(&format!(r#"^(?:sudo\s+|env\s+|{}\s+)+"#, env_assign)).unwrap()
+        let single_quoted = r"'(?:[^'\\]|\\.)*'";
+        let unquoted = r"[^\s]*";
+        let env_value = format!("(?:{double_quoted}|{single_quoted}|{unquoted})");
+        let env_assign = format!(r"[A-Z_][A-Z0-9_]*={env_value}");
+        Regex::new(&format!(r"^(?:sudo\s+|env\s+|{env_assign}\s+)+")).unwrap()
     };
     // Git global options that appear before the subcommand: -C <path>, -c <key=val>,
     // --git-dir <dir>, --work-tree <dir>, and flag-only options (#163)
@@ -159,16 +159,14 @@ pub fn classify_command(cmd: &str) -> Classification {
                     .subcmd_status
                     .iter()
                     .find(|(s, _)| *s == subcmd)
-                    .map(|(_, st)| *st)
-                    .unwrap_or(super::report::RtkStatus::Existing);
+                    .map_or(super::report::RtkStatus::Existing, |(_, st)| *st);
 
                 // Check if this subcommand has custom savings
                 let savings = rule
                     .subcmd_savings
                     .iter()
                     .find(|(s, _)| *s == subcmd)
-                    .map(|(_, pct)| *pct)
-                    .unwrap_or(rule.savings_pct);
+                    .map_or(rule.savings_pct, |(_, pct)| *pct);
 
                 (savings, status)
             } else {
@@ -316,7 +314,7 @@ fn parse_golangci_run_parts(cmd: &str) -> Option<GolangciRunParts<'_>> {
 
 fn split_golangci_flag_name(arg: &str) -> Option<&str> {
     if arg.starts_with("--") {
-        return Some(arg.split_once('=').map(|(flag, _)| flag).unwrap_or(arg));
+        return Some(arg.split_once('=').map_or(arg, |(flag, _)| flag));
     }
 
     if arg.starts_with('-') {
@@ -386,13 +384,13 @@ pub fn prefix_contains_rtk_disabled(prefix_part: &str) -> bool {
     prefix_part.contains("RTK_DISABLED=")
 }
 
-/// Check if a command has RTK_DISABLED= prefix in its env prefix portion.
+/// Check if a command has `RTK_DISABLED`= prefix in its env prefix portion.
 pub fn cmd_has_rtk_disabled_prefix(cmd: &str) -> bool {
     let (prefix_part, _) = strip_disabled_prefix(cmd);
     prefix_contains_rtk_disabled(prefix_part)
 }
 
-/// Strip RTK_DISABLED=X and other env prefixes, returns `(env_prefix, actual_command)`.
+/// Strip `RTK_DISABLED=X` and other env prefixes, returns `(env_prefix, actual_command)`.
 pub fn strip_disabled_prefix(cmd: &str) -> (&str, &str) {
     let trimmed = cmd.trim();
     let stripped = ENV_PREFIX.replace(trimmed, "");
@@ -578,17 +576,14 @@ fn rewrite_compound(
                             || (t.kind == TokenKind::Shellism && t.value == "&"))
                 });
 
-                match pipe_group_end {
-                    Some(next_op) => {
-                        result.push(' ');
-                        result.push_str(cmd[tok.offset..next_op.offset].trim());
-                        seg_start = next_op.offset;
-                    }
-                    None => {
-                        result.push(' ');
-                        result.push_str(cmd[tok.offset..].trim_start());
-                        return if any_changed { Some(result) } else { None };
-                    }
+                if let Some(next_op) = pipe_group_end {
+                    result.push(' ');
+                    result.push_str(cmd[tok.offset..next_op.offset].trim());
+                    seg_start = next_op.offset;
+                } else {
+                    result.push(' ');
+                    result.push_str(cmd[tok.offset..].trim_start());
+                    return if any_changed { Some(result) } else { None };
                 }
             }
             TokenKind::Shellism if tok.value == "&" => {
@@ -629,7 +624,7 @@ fn rewrite_line_range(cmd: &str) -> Option<String> {
         if let Some(caps) = re.captures(cmd) {
             let n = caps.get(1)?.as_str();
             let file = caps.get(2)?.as_str();
-            return Some(format!("rtk read {} --max-lines {}", file, n));
+            return Some(format!("rtk read {file} --max-lines {n}"));
         }
     }
     if cmd.starts_with("head -") {
@@ -644,7 +639,7 @@ fn rewrite_line_range(cmd: &str) -> Option<String> {
         if let Some(caps) = re.captures(cmd) {
             let n = caps.get(1)?.as_str();
             let file = caps.get(2)?.as_str();
-            return Some(format!("rtk read {} --tail-lines {}", file, n));
+            return Some(format!("rtk read {file} --tail-lines {n}"));
         }
     }
     None
@@ -667,10 +662,7 @@ fn compile_exclude_patterns(patterns: &[String]) -> Vec<ExcludePattern> {
         .filter_map(|pattern| {
             let trimmed = pattern.trim();
             if trimmed.is_empty() || trimmed == "^" {
-                eprintln!(
-                    "rtk: warning: ignoring trivial exclude_commands pattern '{}'",
-                    pattern
-                );
+                eprintln!("rtk: warning: ignoring trivial exclude_commands pattern '{pattern}'");
                 return None;
             }
             let anchored = if trimmed.starts_with('^') {
@@ -681,10 +673,7 @@ fn compile_exclude_patterns(patterns: &[String]) -> Vec<ExcludePattern> {
             Some(match Regex::new(&anchored) {
                 Ok(re) => ExcludePattern::Regex(re),
                 Err(e) => {
-                    eprintln!(
-                        "rtk: warning: invalid exclude_commands pattern '{}': {}",
-                        pattern, e
-                    );
+                    eprintln!("rtk: warning: invalid exclude_commands pattern '{pattern}': {e}");
                     ExcludePattern::Prefix(trimmed.to_string())
                 }
             })
@@ -749,7 +738,7 @@ fn rewrite_segment_inner(
         }
         let rewritten =
             rewrite_segment_inner(rest_after_env, excluded, transparent_prefixes, depth + 1)?;
-        return Some(format!("{}{}", env_prefix, rewritten));
+        return Some(format!("{env_prefix}{rewritten}"));
     }
 
     for &prefix in SHELL_PREFIX_BUILTINS {
@@ -758,7 +747,7 @@ fn rewrite_segment_inner(
                 return None;
             }
             return rewrite_segment_inner(rest, excluded, transparent_prefixes, depth + 1)
-                .map(|rewritten| format!("{} {}", prefix, rewritten));
+                .map(|rewritten| format!("{prefix} {rewritten}"));
         }
     }
 
@@ -770,7 +759,7 @@ fn rewrite_segment_inner(
                 return None;
             }
             return rewrite_segment_inner(rest, excluded, transparent_prefixes, depth + 1)
-                .map(|rewritten| format!("{} {}", prefix, rewritten));
+                .map(|rewritten| format!("{prefix} {rewritten}"));
         }
     }
 
@@ -784,7 +773,7 @@ fn rewrite_segment_inner(
     }
 
     if cmd_part.starts_with("head -") || cmd_part.starts_with("tail ") {
-        return rewrite_line_range(cmd_part).map(|r| format!("{}{}", r, redirect_suffix));
+        return rewrite_line_range(cmd_part).map(|r| format!("{r}{redirect_suffix}"));
     }
 
     // Most cat flags (-v, -A, -e, -t, -s, -b, --show-all, etc.) have different
@@ -988,7 +977,7 @@ mod tests {
         ];
         for cmd in &write_commands {
             if let Classification::Supported { .. } = classify_command(cmd) {
-                panic!("{} should NOT be classified as Supported", cmd)
+                panic!("{cmd} should NOT be classified as Supported")
             }
             // Unsupported or Ignored is fine
         }
@@ -1018,7 +1007,7 @@ mod tests {
             Classification::Unsupported { base_command } => {
                 assert_eq!(base_command, "htop");
             }
-            other => panic!("expected Unsupported, got {:?}", other),
+            other => panic!("expected Unsupported, got {other:?}"),
         }
     }
 
@@ -1270,8 +1259,7 @@ mod tests {
                     ..
                 }
             ),
-            "git -C should be classified as supported, got: {:?}",
-            result
+            "git -C should be classified as supported, got: {result:?}"
         );
     }
 
@@ -1376,8 +1364,7 @@ mod tests {
             assert_eq!(
                 rewrite_command_no_prefixes(&format!("{command} --noEmit"), &[]),
                 Some("rtk tsc --noEmit".into()),
-                "Failed for command: {}",
-                command
+                "Failed for command: {command}"
             );
         }
     }
@@ -1444,8 +1431,7 @@ mod tests {
             assert_eq!(
                 rewrite_command_no_prefixes(&format!("{command} test"), &[]),
                 Some("rtk playwright test".into()),
-                "Failed for command: {}",
-                command
+                "Failed for command: {command}"
             );
         }
     }
@@ -1473,8 +1459,7 @@ mod tests {
             assert_eq!(
                 rewrite_command_no_prefixes(&format!("{command} --turbo"), &[]),
                 Some("rtk next --turbo".into()),
-                "Failed for command: {}",
-                command
+                "Failed for command: {command}"
             );
         }
     }
@@ -1606,8 +1591,7 @@ mod tests {
         let stderr = String::from_utf8_lossy(&output.stderr);
         assert!(
             stderr.contains("RTK_DISABLED=1 detected"),
-            "Should warn on stderr, got: {}",
-            stderr
+            "Should warn on stderr, got: {stderr}"
         );
     }
 
@@ -2611,8 +2595,7 @@ mod tests {
                         ..
                     }
                 ),
-                "Failed for command: {}",
-                command
+                "Failed for command: {command}"
             );
         }
     }
@@ -2666,8 +2649,7 @@ mod tests {
             assert_eq!(
                 rewrite_command_no_prefixes(command, &[]),
                 Some("rtk lint".into()),
-                "Failed for command: {}",
-                command
+                "Failed for command: {command}"
             );
         }
     }
@@ -2715,8 +2697,7 @@ mod tests {
                         ..
                     }
                 ),
-                "Failed for command: {}",
-                command
+                "Failed for command: {command}"
             );
         }
     }
@@ -2759,8 +2740,7 @@ mod tests {
             assert_eq!(
                 rewrite_command_no_prefixes(command, &[]),
                 Some("rtk jest".into()),
-                "Failed for command: {}",
-                command
+                "Failed for command: {command}"
             );
         }
     }
@@ -2808,8 +2788,7 @@ mod tests {
                         ..
                     }
                 ),
-                "Failed for command: {}",
-                command
+                "Failed for command: {command}"
             );
         }
     }
@@ -2852,8 +2831,7 @@ mod tests {
             assert_eq!(
                 rewrite_command_no_prefixes(command, &[]),
                 Some("rtk vitest".into()),
-                "Failed for command: {}",
-                command
+                "Failed for command: {command}"
             );
         }
     }
@@ -2886,8 +2864,7 @@ mod tests {
                         ..
                     }
                 ),
-                "Failed for command: {}",
-                command
+                "Failed for command: {command}"
             );
         }
     }
@@ -2915,8 +2892,7 @@ mod tests {
             assert_eq!(
                 rewrite_command_no_prefixes(format!("{command} migrate dev").as_str(), &[]),
                 Some("rtk prisma migrate dev".into()),
-                "Failed for command: {}",
-                command
+                "Failed for command: {command}"
             );
         }
     }
@@ -2944,8 +2920,7 @@ mod tests {
             assert_eq!(
                 rewrite_command_no_prefixes(format!("{command} --check src/").as_str(), &[]),
                 Some("rtk prettier --check src/".into()),
-                "Failed for command: {}",
-                command
+                "Failed for command: {command}"
             );
         }
     }
@@ -2966,8 +2941,7 @@ mod tests {
             assert_eq!(
                 rewrite_command_no_prefixes(format!("pnpm {command}").as_str(), &[]),
                 Some(format!("rtk pnpm {command}")),
-                "Failed for command: pnpm {}",
-                command
+                "Failed for command: pnpm {command}"
             );
         }
     }
@@ -2979,8 +2953,7 @@ mod tests {
             assert_eq!(
                 rewrite_command_no_prefixes(format!("npm {command}").as_str(), &[]),
                 Some(format!("rtk npm {command}")),
-                "Failed for bare command: npm {}",
-                command
+                "Failed for bare command: npm {command}"
             );
         }
     }
@@ -3423,7 +3396,7 @@ mod tests {
 
     #[test]
     fn test_exclude_empty_pattern_ignored() {
-        let excluded = vec!["".to_string()];
+        let excluded = vec![String::new()];
         assert!(rewrite_command_no_prefixes("git status", &excluded).is_some());
     }
 
@@ -3864,7 +3837,7 @@ mod tests {
     fn test_transparent_prefixes_normalize_once() {
         let prefixes = vec![
             "  docker exec mycontainer  ".to_string(),
-            "".to_string(),
+            String::new(),
             "docker".to_string(),
             "docker exec mycontainer".to_string(),
         ];
@@ -3905,7 +3878,7 @@ mod tests {
     #[test]
     fn test_transparent_prefix_empty_entry_is_skipped() {
         // A blank entry in the config should not cause spurious matches or panics.
-        let prefixes = vec!["".to_string(), "   ".to_string()];
+        let prefixes = vec![String::new(), "   ".to_string()];
         assert_eq!(
             super::rewrite_command("git status", &[], &prefixes),
             Some("rtk git status".into())

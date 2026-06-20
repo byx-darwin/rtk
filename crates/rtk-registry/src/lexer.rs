@@ -19,256 +19,289 @@ pub fn tokenize(input: &str) -> Vec<ParsedToken> {
 }
 
 fn tokenize_inner(input: &str, emit_newline: bool) -> Vec<ParsedToken> {
-    let mut tokens = Vec::new();
-    let mut current = String::new();
-    let mut current_start: usize = 0;
-    let mut byte_pos: usize = 0;
-    let mut chars = input.chars().peekable();
-    let mut quote: Option<char> = None;
-    let mut escaped = false;
-
-    while let Some(c) = chars.next() {
-        let char_len = c.len_utf8();
-
-        if escaped {
-            current.push('\\');
-            current.push(c);
-            byte_pos += char_len;
-            escaped = false;
-            continue;
-        }
-        if c == '\\' && quote != Some('\'') {
-            escaped = true;
-            if current.is_empty() {
-                current_start = byte_pos;
-            }
-            byte_pos += char_len;
-            continue;
-        }
-
-        if let Some(q) = quote {
-            if c == q {
-                quote = None;
-            }
-            current.push(c);
-            byte_pos += char_len;
-            continue;
-        }
-        if c == '\'' || c == '"' {
-            quote = Some(c);
-            if current.is_empty() {
-                current_start = byte_pos;
-            }
-            current.push(c);
-            byte_pos += char_len;
-            continue;
-        }
-
-        match c {
-            '$' => {
-                flush_arg(&mut tokens, &mut current, current_start);
-                let start = byte_pos;
-                byte_pos += char_len;
-                if chars
-                    .peek()
-                    .is_some_and(|&nc| nc.is_ascii_alphabetic() || nc == '_')
-                {
-                    let mut name = String::from("$");
-                    while let Some(&nc) = chars.peek() {
-                        if !nc.is_ascii_alphanumeric() && nc != '_' {
-                            break;
-                        }
-                        chars.next();
-                        byte_pos += nc.len_utf8();
-                        name.push(nc);
-                    }
-                    tokens.push(ParsedToken {
-                        kind: TokenKind::Arg,
-                        value: name,
-                        offset: start,
-                    });
-                } else {
-                    tokens.push(ParsedToken {
-                        kind: TokenKind::Shellism,
-                        value: "$".into(),
-                        offset: start,
-                    });
-                }
-                current_start = byte_pos;
-            }
-            '*' | '?' | '`' | '(' | ')' | '{' | '}' | '!' => {
-                flush_arg(&mut tokens, &mut current, current_start);
-                tokens.push(ParsedToken {
-                    kind: TokenKind::Shellism,
-                    value: c.to_string(),
-                    offset: byte_pos,
-                });
-                byte_pos += char_len;
-                current_start = byte_pos;
-            }
-            '|' => {
-                flush_arg(&mut tokens, &mut current, current_start);
-                let start = byte_pos;
-                byte_pos += char_len;
-                if chars.peek() == Some(&'|') {
-                    chars.next();
-                    byte_pos += 1;
-                    tokens.push(ParsedToken {
-                        kind: TokenKind::Operator,
-                        value: "||".into(),
-                        offset: start,
-                    });
-                } else {
-                    tokens.push(ParsedToken {
-                        kind: TokenKind::Pipe,
-                        value: "|".into(),
-                        offset: start,
-                    });
-                }
-                current_start = byte_pos;
-            }
-            ';' => {
-                flush_arg(&mut tokens, &mut current, current_start);
-                tokens.push(ParsedToken {
-                    kind: TokenKind::Operator,
-                    value: ";".into(),
-                    offset: byte_pos,
-                });
-                byte_pos += char_len;
-                current_start = byte_pos;
-            }
-            '&' => {
-                flush_arg(&mut tokens, &mut current, current_start);
-                let start = byte_pos;
-                byte_pos += char_len;
-                if chars.peek() == Some(&'&') {
-                    chars.next();
-                    byte_pos += 1;
-                    tokens.push(ParsedToken {
-                        kind: TokenKind::Operator,
-                        value: "&&".into(),
-                        offset: start,
-                    });
-                } else if chars.peek() == Some(&'>') {
-                    chars.next();
-                    byte_pos += 1;
-                    let mut val = String::from("&>");
-                    if chars.peek() == Some(&'>') {
-                        chars.next();
-                        byte_pos += 1;
-                        val.push('>');
-                    }
-                    tokens.push(ParsedToken {
-                        kind: TokenKind::Redirect,
-                        value: val,
-                        offset: start,
-                    });
-                } else {
-                    tokens.push(ParsedToken {
-                        kind: TokenKind::Shellism,
-                        value: "&".into(),
-                        offset: start,
-                    });
-                }
-                current_start = byte_pos;
-            }
-            '>' => {
-                let fd_prefix =
-                    if !current.is_empty() && current.chars().all(|ch| ch.is_ascii_digit()) {
-                        Some(std::mem::take(&mut current))
-                    } else {
-                        flush_arg(&mut tokens, &mut current, current_start);
-                        None
-                    };
-                let redir_start = if fd_prefix.is_some() {
-                    current_start
-                } else {
-                    byte_pos
-                };
-                let mut val = fd_prefix.unwrap_or_default();
-                val.push('>');
-                byte_pos += char_len;
-                if chars.peek() == Some(&'>') {
-                    chars.next();
-                    byte_pos += 1;
-                    val.push('>');
-                }
-                if chars.peek() == Some(&'&') {
-                    chars.next();
-                    byte_pos += 1;
-                    val.push('&');
-                    while let Some(&nc) = chars.peek() {
-                        if !nc.is_ascii_digit() && nc != '-' {
-                            break;
-                        }
-                        chars.next();
-                        val.push(nc);
-                        byte_pos += nc.len_utf8();
-                    }
-                }
-                tokens.push(ParsedToken {
-                    kind: TokenKind::Redirect,
-                    value: val,
-                    offset: redir_start,
-                });
-                current_start = byte_pos;
-            }
-            '<' => {
-                flush_arg(&mut tokens, &mut current, current_start);
-                let start = byte_pos;
-                let mut val = String::from("<");
-                byte_pos += char_len;
-                if chars.peek() == Some(&'<') {
-                    chars.next();
-                    byte_pos += 1;
-                    val.push('<');
-                }
-                tokens.push(ParsedToken {
-                    kind: TokenKind::Redirect,
-                    value: val,
-                    offset: start,
-                });
-                current_start = byte_pos;
-            }
-            '\n' | '\r' if emit_newline => {
-                flush_arg(&mut tokens, &mut current, current_start);
-                tokens.push(ParsedToken {
-                    kind: TokenKind::Operator,
-                    value: "\n".into(),
-                    offset: byte_pos,
-                });
-                byte_pos += char_len;
-                current_start = byte_pos;
-            }
-            c if c.is_whitespace() => {
-                flush_arg(&mut tokens, &mut current, current_start);
-                byte_pos += c.len_utf8();
-                current_start = byte_pos;
-            }
-            _ => {
-                if current.is_empty() {
-                    current_start = byte_pos;
-                }
-                current.push(c);
-                byte_pos += char_len;
-            }
-        }
-    }
-
-    if escaped {
-        current.push('\\');
-    }
-    flush_arg(&mut tokens, &mut current, current_start);
-    tokens
+    Tokenizer::new(input, emit_newline).run()
 }
 
-fn flush_arg(tokens: &mut Vec<ParsedToken>, current: &mut String, offset: usize) {
-    if !current.is_empty() {
-        tokens.push(ParsedToken {
-            kind: TokenKind::Arg,
-            value: std::mem::take(current),
-            offset,
+struct Tokenizer<'a> {
+    tokens: Vec<ParsedToken>,
+    current: String,
+    current_start: usize,
+    byte_pos: usize,
+    chars: std::iter::Peekable<std::str::Chars<'a>>,
+    quote: Option<char>,
+    escaped: bool,
+    emit_newline: bool,
+}
+
+impl<'a> Tokenizer<'a> {
+    fn new(input: &'a str, emit_newline: bool) -> Self {
+        Self {
+            tokens: Vec::new(),
+            current: String::new(),
+            current_start: 0,
+            byte_pos: 0,
+            chars: input.chars().peekable(),
+            quote: None,
+            escaped: false,
+            emit_newline,
+        }
+    }
+
+    fn run(mut self) -> Vec<ParsedToken> {
+        while let Some(c) = self.chars.next() {
+            let char_len = c.len_utf8();
+
+            if self.escaped {
+                self.current.push('\\');
+                self.current.push(c);
+                self.byte_pos += char_len;
+                self.escaped = false;
+                continue;
+            }
+            if c == '\\' && self.quote != Some('\'') {
+                self.escaped = true;
+                if self.current.is_empty() {
+                    self.current_start = self.byte_pos;
+                }
+                self.byte_pos += char_len;
+                continue;
+            }
+
+            if let Some(q) = self.quote {
+                if c == q {
+                    self.quote = None;
+                }
+                self.current.push(c);
+                self.byte_pos += char_len;
+                continue;
+            }
+            if c == '\'' || c == '"' {
+                self.quote = Some(c);
+                if self.current.is_empty() {
+                    self.current_start = self.byte_pos;
+                }
+                self.current.push(c);
+                self.byte_pos += char_len;
+                continue;
+            }
+
+            match c {
+                '$' => self.tokenize_dollar(char_len),
+                '*' | '?' | '`' | '(' | ')' | '{' | '}' | '!' => {
+                    self.flush_arg();
+                    self.tokens.push(ParsedToken {
+                        kind: TokenKind::Shellism,
+                        value: c.to_string(),
+                        offset: self.byte_pos,
+                    });
+                    self.byte_pos += char_len;
+                    self.current_start = self.byte_pos;
+                }
+                '|' => self.tokenize_pipe(char_len),
+                ';' => {
+                    self.flush_arg();
+                    self.tokens.push(ParsedToken {
+                        kind: TokenKind::Operator,
+                        value: ";".into(),
+                        offset: self.byte_pos,
+                    });
+                    self.byte_pos += char_len;
+                    self.current_start = self.byte_pos;
+                }
+                '&' => self.tokenize_ampersand(char_len),
+                '>' => self.tokenize_greater_than(char_len),
+                '<' => self.tokenize_less_than(char_len),
+                '\n' | '\r' if self.emit_newline => {
+                    self.flush_arg();
+                    self.tokens.push(ParsedToken {
+                        kind: TokenKind::Operator,
+                        value: "\n".into(),
+                        offset: self.byte_pos,
+                    });
+                    self.byte_pos += char_len;
+                    self.current_start = self.byte_pos;
+                }
+                c if c.is_whitespace() => {
+                    self.flush_arg();
+                    self.byte_pos += c.len_utf8();
+                    self.current_start = self.byte_pos;
+                }
+                _ => {
+                    if self.current.is_empty() {
+                        self.current_start = self.byte_pos;
+                    }
+                    self.current.push(c);
+                    self.byte_pos += char_len;
+                }
+            }
+        }
+
+        if self.escaped {
+            self.current.push('\\');
+        }
+        self.flush_arg();
+        self.tokens
+    }
+
+    fn flush_arg(&mut self) {
+        if !self.current.is_empty() {
+            self.tokens.push(ParsedToken {
+                kind: TokenKind::Arg,
+                value: std::mem::take(&mut self.current),
+                offset: self.current_start,
+            });
+        }
+    }
+
+    fn tokenize_dollar(&mut self, char_len: usize) {
+        self.flush_arg();
+        let start = self.byte_pos;
+        self.byte_pos += char_len;
+        if self
+            .chars
+            .peek()
+            .is_some_and(|&nc| nc.is_ascii_alphabetic() || nc == '_')
+        {
+            let mut name = String::from("$");
+            while let Some(&nc) = self.chars.peek() {
+                if !nc.is_ascii_alphanumeric() && nc != '_' {
+                    break;
+                }
+                self.chars.next();
+                self.byte_pos += nc.len_utf8();
+                name.push(nc);
+            }
+            self.tokens.push(ParsedToken {
+                kind: TokenKind::Arg,
+                value: name,
+                offset: start,
+            });
+        } else {
+            self.tokens.push(ParsedToken {
+                kind: TokenKind::Shellism,
+                value: "$".into(),
+                offset: start,
+            });
+        }
+        self.current_start = self.byte_pos;
+    }
+
+    fn tokenize_pipe(&mut self, char_len: usize) {
+        self.flush_arg();
+        let start = self.byte_pos;
+        self.byte_pos += char_len;
+        if self.chars.peek() == Some(&'|') {
+            self.chars.next();
+            self.byte_pos += 1;
+            self.tokens.push(ParsedToken {
+                kind: TokenKind::Operator,
+                value: "||".into(),
+                offset: start,
+            });
+        } else {
+            self.tokens.push(ParsedToken {
+                kind: TokenKind::Pipe,
+                value: "|".into(),
+                offset: start,
+            });
+        }
+        self.current_start = self.byte_pos;
+    }
+
+    fn tokenize_ampersand(&mut self, char_len: usize) {
+        self.flush_arg();
+        let start = self.byte_pos;
+        self.byte_pos += char_len;
+        if self.chars.peek() == Some(&'&') {
+            self.chars.next();
+            self.byte_pos += 1;
+            self.tokens.push(ParsedToken {
+                kind: TokenKind::Operator,
+                value: "&&".into(),
+                offset: start,
+            });
+        } else if self.chars.peek() == Some(&'>') {
+            self.chars.next();
+            self.byte_pos += 1;
+            let mut val = String::from("&>");
+            if self.chars.peek() == Some(&'>') {
+                self.chars.next();
+                self.byte_pos += 1;
+                val.push('>');
+            }
+            self.tokens.push(ParsedToken {
+                kind: TokenKind::Redirect,
+                value: val,
+                offset: start,
+            });
+        } else {
+            self.tokens.push(ParsedToken {
+                kind: TokenKind::Shellism,
+                value: "&".into(),
+                offset: start,
+            });
+        }
+        self.current_start = self.byte_pos;
+    }
+
+    fn tokenize_greater_than(&mut self, char_len: usize) {
+        let fd_prefix =
+            if !self.current.is_empty() && self.current.chars().all(|ch| ch.is_ascii_digit()) {
+                Some(std::mem::take(&mut self.current))
+            } else {
+                self.flush_arg();
+                None
+            };
+        let redir_start = if fd_prefix.is_some() {
+            self.current_start
+        } else {
+            self.byte_pos
+        };
+        let mut val = fd_prefix.unwrap_or_default();
+        val.push('>');
+        self.byte_pos += char_len;
+        if self.chars.peek() == Some(&'>') {
+            self.chars.next();
+            self.byte_pos += 1;
+            val.push('>');
+        }
+        if self.chars.peek() == Some(&'&') {
+            self.chars.next();
+            self.byte_pos += 1;
+            val.push('&');
+            while let Some(&nc) = self.chars.peek() {
+                if !nc.is_ascii_digit() && nc != '-' {
+                    break;
+                }
+                self.chars.next();
+                val.push(nc);
+                self.byte_pos += nc.len_utf8();
+            }
+        }
+        self.tokens.push(ParsedToken {
+            kind: TokenKind::Redirect,
+            value: val,
+            offset: redir_start,
         });
+        self.current_start = self.byte_pos;
+    }
+
+    fn tokenize_less_than(&mut self, char_len: usize) {
+        self.flush_arg();
+        let start = self.byte_pos;
+        let mut val = String::from("<");
+        self.byte_pos += char_len;
+        if self.chars.peek() == Some(&'<') {
+            self.chars.next();
+            self.byte_pos += 1;
+            val.push('<');
+        }
+        self.tokens.push(ParsedToken {
+            kind: TokenKind::Redirect,
+            value: val,
+            offset: start,
+        });
+        self.current_start = self.byte_pos;
     }
 }
 
@@ -323,6 +356,7 @@ pub fn split_on_operators(cmd: &str, stop_at_pipe: bool) -> Vec<&str> {
 /// True for constructs the permission gate can't decompose, so they must never
 /// be auto-allowed: command/process substitution, or a real file-target redirect
 /// (fd-dup like `2>&1` and `/dev/null` are exempt).
+#[must_use]
 pub fn contains_unattestable_construct(cmd: &str) -> bool {
     if contains_substitution(cmd) {
         return true;
@@ -380,6 +414,7 @@ fn redirect_has_file_target(tokens: &[ParsedToken], i: usize) -> bool {
 /// Like [`split_on_operators`] but also breaks on newline, background `&`, and
 /// subshell `( ... )`, and truncates each segment at its first redirect.
 /// Callers must still gate on [`contains_unattestable_construct`] first.
+#[must_use]
 pub fn split_for_permissions(cmd: &str) -> Vec<&str> {
     let trimmed = cmd.trim();
     if trimmed.is_empty() {
@@ -419,6 +454,7 @@ pub fn split_for_permissions(cmd: &str) -> Vec<&str> {
     results
 }
 
+#[cfg(test)]
 pub fn strip_quotes(s: &str) -> String {
     let chars: Vec<char> = s.chars().collect();
     if chars.len() >= 2
@@ -430,6 +466,7 @@ pub fn strip_quotes(s: &str) -> String {
     s.to_string()
 }
 
+#[cfg(test)]
 pub fn shell_split(input: &str) -> Vec<String> {
     let mut tokens = Vec::new();
     let mut current = String::new();
@@ -1180,9 +1217,7 @@ mod tests {
     fn test_attestable_substitution_inside_single_quotes() {
         assert!(!contains_unattestable_construct("echo '$(rm -rf ~)'"));
         assert!(!contains_unattestable_construct("echo '`whoami`'"));
-        assert!(!contains_unattestable_construct(
-            r#"echo "\$(rm -rf ~)""#
-        ));
+        assert!(!contains_unattestable_construct(r#"echo "\$(rm -rf ~)""#));
     }
 
     #[test]
@@ -1197,9 +1232,7 @@ mod tests {
     #[test]
     fn test_unattestable_ampersand_file_redirect() {
         assert!(contains_unattestable_construct("git status >& /tmp/evil"));
-        assert!(contains_unattestable_construct(
-            "cat x >&~/.bashrc"
-        ));
+        assert!(contains_unattestable_construct("cat x >&~/.bashrc"));
         assert!(contains_unattestable_construct("echo hi 2>& /tmp/evil"));
     }
 
@@ -1282,10 +1315,7 @@ mod tests {
 
     #[test]
     fn test_split_perms_truncates_at_redirect() {
-        assert_eq!(
-            split_for_permissions("git status 2>&1"),
-            vec!["git status"]
-        );
+        assert_eq!(split_for_permissions("git status 2>&1"), vec!["git status"]);
         assert_eq!(split_for_permissions("git log > /tmp/x"), vec!["git log"]);
         assert_eq!(
             split_for_permissions("git push --force 2>&1"),

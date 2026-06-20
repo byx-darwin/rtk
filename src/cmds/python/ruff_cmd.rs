@@ -8,6 +8,8 @@ use anyhow::Result;
 use serde::Deserialize;
 use std::collections::HashMap;
 
+use std::fmt::Write;
+
 #[derive(Debug, Deserialize)]
 struct RuffLocation {
     row: usize,
@@ -135,13 +137,10 @@ pub fn filter_ruff_check_json(output: &str) -> String {
 
     // Build output
     let mut result = String::new();
-    result.push_str(&format!(
-        "Ruff: {} issues in {} files",
-        total_issues, total_files
-    ));
+    let _ = write!(result, "Ruff: {total_issues} issues in {total_files} files");
 
     if fixable_count > 0 {
-        result.push_str(&format!(" ({} fixable)", fixable_count));
+        let _ = write!(result, " ({fixable_count} fixable)");
     }
     result.push('\n');
 
@@ -154,7 +153,7 @@ pub fn filter_ruff_check_json(output: &str) -> String {
     if !rule_counts.is_empty() {
         result.push_str("Top rules:\n");
         for (rule, count) in rule_counts.iter().take(MAX_RUFF_RULES) {
-            result.push_str(&format!("  {} ({}x)\n", rule, count));
+            let _ = writeln!(result, "  {rule} ({count}x)");
         }
         result.push('\n');
     }
@@ -163,7 +162,7 @@ pub fn filter_ruff_check_json(output: &str) -> String {
     result.push_str("Top files:\n");
     for (file, count) in file_counts.iter().take(MAX_RUFF_FILES) {
         let short_path = compact_path(file);
-        result.push_str(&format!("  {} ({} issues)\n", short_path, count));
+        let _ = writeln!(result, "  {short_path} ({count} issues)");
 
         // Show top 3 rules in this file
         let mut file_rules: HashMap<String, usize> = HashMap::new();
@@ -175,15 +174,13 @@ pub fn filter_ruff_check_json(output: &str) -> String {
         file_rule_counts.sort_by(|a, b| b.1.cmp(a.1));
 
         for (rule, count) in file_rule_counts.iter().take(3) {
-            result.push_str(&format!("    {} ({})\n", rule, count));
+            let _ = writeln!(result, "    {rule} ({count})");
         }
     }
 
     if file_counts.len() > MAX_RUFF_FILES {
-        result.push_str(&format!(
-            "\n... +{} more files\n",
-            file_counts.len() - MAX_RUFF_FILES
-        ));
+        let _ = write!(result, "\n... +{} more files\n",
+file_counts.len() - MAX_RUFF_FILES);
     }
 
     const MAX_VIOLATIONS: usize = 50;
@@ -206,23 +203,18 @@ pub fn filter_ruff_check_json(output: &str) -> String {
         result.push_str(line);
     }
     if violation_lines.len() > MAX_VIOLATIONS {
-        result.push_str(&format!(
-            "  … +{} more\n",
-            violation_lines.len() - MAX_VIOLATIONS
-        ));
+        let _ = writeln!(result, "  … +{} more",
+violation_lines.len() - MAX_VIOLATIONS);
         let full: String = violation_lines.concat();
         if let Some(hint) =
             crate::core::tee::force_tee_tail_hint(&full, "ruff-check", MAX_VIOLATIONS + 1)
         {
-            result.push_str(&format!("  {}\n", hint));
+            let _ = writeln!(result, "  {hint}");
         }
     }
 
     if fixable_count > 0 {
-        result.push_str(&format!(
-            "\n[hint] Run `ruff check --fix` to auto-fix {} issues\n",
-            fixable_count
-        ));
+        let _ = write!(result, "\n[hint] Run `ruff check --fix` to auto-fix {fixable_count} issues\n");
     }
 
     result.trim().to_string()
@@ -283,10 +275,8 @@ pub fn filter_ruff_format(output: &str) -> String {
         if files_to_format.is_empty() {
             result.push_str("Ruff format: All files formatted correctly\n");
         } else {
-            result.push_str(&format!(
-                "Ruff format: {} files need formatting\n",
-                files_to_format.len()
-            ));
+            let _ = writeln!(result, "Ruff format: {} files need formatting",
+files_to_format.len());
 
             const MAX_RUFF_FORMAT_FILES: usize = CAP_WARNINGS;
             for (i, file) in files_to_format
@@ -294,18 +284,16 @@ pub fn filter_ruff_format(output: &str) -> String {
                 .take(MAX_RUFF_FORMAT_FILES)
                 .enumerate()
             {
-                result.push_str(&format!("{}. {}\n", i + 1, compact_path(file)));
+                let _ = writeln!(result, "{}. {}", i + 1, compact_path(file));
             }
 
             if files_to_format.len() > MAX_RUFF_FORMAT_FILES {
-                result.push_str(&format!(
-                    "\n... +{} more files\n",
-                    files_to_format.len() - MAX_RUFF_FORMAT_FILES
-                ));
+                let _ = write!(result, "\n... +{} more files\n",
+files_to_format.len() - MAX_RUFF_FORMAT_FILES);
             }
 
             if files_checked > 0 {
-                result.push_str(&format!("\n{} files already formatted\n", files_checked));
+                let _ = write!(result, "\n{files_checked} files already formatted\n");
             }
 
             result.push_str("\n[hint] Run `ruff format` to format these files\n");
@@ -397,9 +385,9 @@ mod tests {
 
     #[test]
     fn test_filter_ruff_format_needs_formatting() {
-        let output = r#"Would reformat: src/main.py
+        let output = r"Would reformat: src/main.py
 Would reformat: tests/test_utils.py
-2 files would be reformatted, 3 files left unchanged"#;
+2 files would be reformatted, 3 files left unchanged";
         let result = filter_ruff_format(output);
         assert!(result.contains("2 files need formatting"));
         assert!(result.contains("main.py"));

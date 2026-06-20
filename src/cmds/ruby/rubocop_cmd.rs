@@ -1,4 +1,4 @@
-//! RuboCop linter filter.
+//! `RuboCop` linter filter.
 //!
 //! Injects `--format json` for structured output, parses offenses grouped by
 //! file and sorted by severity. Falls back to text parsing for autocorrect mode,
@@ -9,6 +9,8 @@ use crate::core::runner;
 use crate::core::utils::ruby_exec;
 use anyhow::Result;
 use serde::Deserialize;
+
+use std::fmt::Write;
 
 // ── JSON structures matching RuboCop's --format json output ─────────────────
 
@@ -107,7 +109,7 @@ fn filter_rubocop_json(output: &str) -> String {
     let rubocop = match parsed {
         Ok(r) => r,
         Err(e) => {
-            eprintln!("[rtk] rubocop: JSON parse failed ({})", e);
+            eprintln!("[rtk] rubocop: JSON parse failed ({e})");
             return crate::core::utils::fallback_tail(output, "rubocop (JSON parse error)", 5);
         }
     };
@@ -165,7 +167,7 @@ fn filter_rubocop_json(output: &str) -> String {
 
     for file in files_with_offenses.iter().take(max_files) {
         let short = compact_ruby_path(&file.path);
-        result.push_str(&format!("\n{}\n", short));
+        let _ = writeln!(result, "\n{short}");
 
         // Sort offenses within file: by severity rank, then by line number
         let mut sorted_offenses: Vec<&RubocopOffense> = file.offenses.iter().collect();
@@ -177,24 +179,18 @@ fn filter_rubocop_json(output: &str) -> String {
 
         for offense in sorted_offenses.iter().take(max_offenses_per_file) {
             let first_msg_line = offense.message.lines().next().unwrap_or("");
-            result.push_str(&format!(
-                "  :{} {} — {}\n",
-                offense.location.start_line, offense.cop_name, first_msg_line
-            ));
+            let _ = writeln!(result, "  :{} {} — {}",
+                offense.location.start_line, offense.cop_name, first_msg_line);
         }
         if sorted_offenses.len() > max_offenses_per_file {
-            result.push_str(&format!(
-                "  … +{} more\n",
-                sorted_offenses.len() - max_offenses_per_file
-            ));
+            let _ = writeln!(result, "  … +{} more",
+                sorted_offenses.len() - max_offenses_per_file);
         }
     }
 
     if files_with_offenses.len() > max_files {
-        result.push_str(&format!(
-            "\n… +{} more files\n",
-            files_with_offenses.len() - max_files
-        ));
+        let _ = write!(result, "\n… +{} more files\n",
+            files_with_offenses.len() - max_files);
         let all_files = files_with_offenses
             .iter()
             .map(|f| compact_ruby_path(&f.path))
@@ -203,15 +199,12 @@ fn filter_rubocop_json(output: &str) -> String {
         if let Some(hint) =
             crate::core::tee::force_tee_tail_hint(&all_files, "rubocop-files", max_files + 1)
         {
-            result.push_str(&format!("  {}\n", hint));
+            let _ = writeln!(result, "  {hint}");
         }
     }
 
     if correctable_count > 0 {
-        result.push_str(&format!(
-            "\n({} correctable, run `rubocop -A`)",
-            correctable_count
-        ));
+        let _ = write!(result, "\n({correctable_count} correctable, run `rubocop -A`)");
     }
 
     result.trim().to_string()
@@ -239,7 +232,7 @@ fn filter_rubocop_text(output: &str) -> String {
                     total_lines - 20
                 );
             }
-            return format!("RuboCop error:\n{}", truncated);
+            return format!("RuboCop error:\n{truncated}");
         }
     }
 
@@ -252,21 +245,20 @@ fn filter_rubocop_text(output: &str) -> String {
             let corrected = extract_autocorrect_count(t);
             if files > 0 && corrected > 0 {
                 return format!(
-                    "ok ✓ rubocop -A ({} files, {} autocorrected)",
-                    files, corrected
+                    "ok ✓ rubocop -A ({files} files, {corrected} autocorrected)"
                 );
             }
-            return format!("RuboCop: {}", t);
+            return format!("RuboCop: {t}");
         }
         if t.contains("inspected") && (t.contains("offense") || t.contains("no offenses")) {
             if t.contains("no offenses") {
                 let files = extract_leading_number(t);
                 if files > 0 {
-                    return format!("ok ✓ rubocop ({} files)", files);
+                    return format!("ok ✓ rubocop ({files} files)");
                 }
                 return "ok ✓ rubocop (no offenses)".to_string();
             }
-            return format!("RuboCop: {}", t);
+            return format!("RuboCop: {t}");
         }
     }
     // Last resort: last 5 lines
@@ -465,20 +457,20 @@ mod tests {
 
     #[test]
     fn test_filter_rubocop_text_fallback() {
-        let text = r#"Inspecting 10 files
+        let text = r"Inspecting 10 files
 ..........
 
-10 files inspected, no offenses detected"#;
+10 files inspected, no offenses detected";
         let result = filter_rubocop_text(text);
         assert_eq!(result, "ok ✓ rubocop (10 files)");
     }
 
     #[test]
     fn test_filter_rubocop_text_autocorrect() {
-        let text = r#"Inspecting 15 files
+        let text = r"Inspecting 15 files
 ...C..CC.......
 
-15 files inspected, 3 offenses detected, 3 offenses autocorrected"#;
+15 files inspected, 3 offenses detected, 3 offenses autocorrected";
         let result = filter_rubocop_text(text);
         assert_eq!(result, "ok ✓ rubocop -A (15 files, 3 autocorrected)");
     }
@@ -549,8 +541,7 @@ mod tests {
         let result = filter_rubocop_text(text);
         assert!(
             result.starts_with("RuboCop error:"),
-            "should detect Bundler error: {}",
-            result
+            "should detect Bundler error: {result}"
         );
         assert!(result.contains("GemNotFound"));
     }
@@ -562,17 +553,16 @@ mod tests {
         let result = filter_rubocop_text(text);
         assert!(
             result.starts_with("RuboCop error:"),
-            "should detect load error: {}",
-            result
+            "should detect load error: {result}"
         );
     }
 
     #[test]
     fn test_filter_rubocop_text_with_offenses() {
-        let text = r#"Inspecting 5 files
+        let text = r"Inspecting 5 files
 ..C..
 
-5 files inspected, 1 offense detected"#;
+5 files inspected, 1 offense detected";
         let result = filter_rubocop_text(text);
         assert_eq!(result, "RuboCop: 5 files inspected, 1 offense detected");
     }
@@ -595,10 +585,7 @@ mod tests {
 
         assert!(
             savings >= 60.0,
-            "RuboCop: expected ≥60% savings, got {:.1}% (in={}, out={})",
-            savings,
-            input_tokens,
-            output_tokens
+            "RuboCop: expected ≥60% savings, got {savings:.1}% (in={input_tokens}, out={output_tokens})"
         );
     }
 
@@ -620,8 +607,7 @@ mod tests {
         let mut files_json = Vec::new();
         for i in 1..=12 {
             files_json.push(format!(
-                r#"{{"path": "app/models/model_{}.rb", "offenses": [{{"severity": "convention", "message": "msg{}", "cop_name": "Cop/X{}", "correctable": false, "location": {{"start_line": 1, "start_column": 1}}}}]}}"#,
-                i, i, i
+                r#"{{"path": "app/models/model_{i}.rb", "offenses": [{{"severity": "convention", "message": "msg{i}", "cop_name": "Cop/X{i}", "correctable": false, "location": {{"start_line": 1, "start_column": 1}}}}]}}"#
             ));
         }
         let json = format!(
@@ -631,8 +617,7 @@ mod tests {
         let result = filter_rubocop_json(&json);
         assert!(
             result.contains("… +2 more files"),
-            "should show +2 more files overflow: {}",
-            result
+            "should show +2 more files overflow: {result}"
         );
     }
 }

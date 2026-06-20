@@ -56,7 +56,7 @@ fn cleanup_old_files(dir: &std::path::Path, max_files: usize) {
         .ok()
         .into_iter()
         .flatten()
-        .filter_map(|e| e.ok())
+        .filter_map(std::result::Result::ok)
         .filter(|e| e.path().extension().is_some_and(|ext| ext == "log"))
         .collect();
 
@@ -65,7 +65,7 @@ fn cleanup_old_files(dir: &std::path::Path, max_files: usize) {
     }
 
     // Sort by filename (which starts with epoch timestamp = chronological)
-    entries.sort_by_key(|e| e.file_name());
+    entries.sort_by_key(std::fs::DirEntry::file_name);
 
     let to_remove = entries.len() - max_files;
     for entry in entries.iter().take(to_remove) {
@@ -74,7 +74,7 @@ fn cleanup_old_files(dir: &std::path::Path, max_files: usize) {
 }
 
 /// Check if tee should be skipped based on config, mode, exit code, and size.
-/// Returns None if should skip, Some(tee_dir) if should proceed.
+/// Returns None if should skip, `Some(tee_dir)` if should proceed.
 fn should_tee(
     config: &TeeConfig,
     raw_len: usize,
@@ -118,7 +118,7 @@ fn write_tee_file(
         .duration_since(std::time::UNIX_EPOCH)
         .ok()?
         .as_secs();
-    let filename = format!("{}_{}.log", epoch, slug);
+    let filename = format!("{epoch}_{slug}.log");
     let filepath = tee_dir.join(filename);
 
     // Truncate at max_file_size (find a safe UTF-8 char boundary)
@@ -127,8 +127,7 @@ fn write_tee_file(
             .char_indices()
             .take_while(|(i, _)| *i < max_file_size)
             .last()
-            .map(|(i, c)| i + c.len_utf8())
-            .unwrap_or(0);
+            .map_or(0, |(i, c)| i + c.len_utf8());
         format!(
             "{}\n\n--- truncated at {} bytes ---",
             &raw[..boundary],
@@ -235,7 +234,7 @@ pub fn force_tee_tail_hint(
     ))
 }
 
-/// TeeMode controls when tee writes files.
+/// `TeeMode` controls when tee writes files.
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize, PartialEq, Default)]
 #[serde(rename_all = "lowercase")]
 pub enum TeeMode {
@@ -417,23 +416,26 @@ mod tests {
 
         // Create 25 .log files
         for i in 0..25 {
-            let filename = format!("{:010}_{}.log", 1000000 + i, "test");
+            let filename = format!("{:010}_{}.log", 1_000_000 + i, "test");
             fs::write(dir.join(&filename), "content").unwrap();
         }
 
         cleanup_old_files(dir, 20);
 
-        let remaining: Vec<_> = fs::read_dir(dir).unwrap().filter_map(|e| e.ok()).collect();
+        let remaining: Vec<_> = fs::read_dir(dir)
+            .unwrap()
+            .filter_map(std::result::Result::ok)
+            .collect();
         assert_eq!(remaining.len(), 20);
 
         // Oldest 5 should be removed
         for i in 0..5 {
-            let filename = format!("{:010}_{}.log", 1000000 + i, "test");
+            let filename = format!("{:010}_{}.log", 1_000_000 + i, "test");
             assert!(!dir.join(&filename).exists());
         }
         // Newest 20 should remain
         for i in 5..25 {
-            let filename = format!("{:010}_{}.log", 1000000 + i, "test");
+            let filename = format!("{:010}_{}.log", 1_000_000 + i, "test");
             assert!(dir.join(&filename).exists());
         }
     }
@@ -463,14 +465,14 @@ mod tests {
 enabled = true
 mode = "always"
 max_files = 10
-max_file_size = 524288
+max_file_size = 524_288
 directory = "/tmp/rtk-tee"
 "#;
         let config: TeeConfig = toml::from_str(toml_str).unwrap();
         assert!(config.enabled);
         assert_eq!(config.mode, TeeMode::Always);
         assert_eq!(config.max_files, 10);
-        assert_eq!(config.max_file_size, 524288);
+        assert_eq!(config.max_file_size, 524_288);
         assert_eq!(config.directory, Some(PathBuf::from("/tmp/rtk-tee")));
 
         // Round-trip

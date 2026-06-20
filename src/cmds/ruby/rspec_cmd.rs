@@ -1,4 +1,4 @@
-//! RSpec test runner filter.
+//! `RSpec` test runner filter.
 //!
 //! Injects `--format json` to get structured output, parses it to show only
 //! failures. Falls back to a state-machine text parser when JSON is unavailable
@@ -12,6 +12,8 @@ use anyhow::Result;
 use lazy_static::lazy_static;
 use regex::Regex;
 use serde::Deserialize;
+
+use std::fmt::Write;
 
 // rspec failures carry full backtraces — show fewer than a generic warning list.
 const MAX_RSPEC_FAILURES: usize = reduced(CAP_WARNINGS, 5);
@@ -105,7 +107,7 @@ pub fn run(args: &[String], verbose: u8) -> Result<i32> {
 
 // ── Noise stripping ─────────────────────────────────────────────────────────
 
-/// Remove noise lines: Spring preloader, SimpleCov, DEPRECATION warnings,
+/// Remove noise lines: Spring preloader, `SimpleCov`, DEPRECATION warnings,
 /// "Finished in" timing line, and Capybara screenshot details (keep path only).
 fn strip_noise(output: &str) -> String {
     let mut result = Vec::new();
@@ -173,8 +175,7 @@ fn filter_rspec_output(output: &str) -> String {
         Ok(rspec) => return build_rspec_summary(&rspec),
         Err(e) => {
             eprintln!(
-                "[rtk] rspec: JSON parse failed ({}), using text fallback",
-                e
+                "[rtk] rspec: JSON parse failed ({e}), using text fallback"
             );
         }
     }
@@ -198,11 +199,11 @@ fn build_rspec_summary(rspec: &RspecOutput) -> String {
 
     if s.failure_count == 0 && s.errors_outside_of_examples_count == 0 {
         let passed = s.example_count.saturating_sub(s.pending_count);
-        let mut result = format!("✓ RSpec: {} passed", passed);
+        let mut result = format!("✓ RSpec: {passed} passed");
         if s.pending_count > 0 {
-            result.push_str(&format!(", {} pending", s.pending_count));
+            let _ = write!(result, ", {} pending", s.pending_count);
         }
-        result.push_str(&format!(" ({:.2}s)", s.duration));
+        let _ = write!(result, " ({:.2}s)", s.duration);
         return result;
     }
 
@@ -211,9 +212,9 @@ fn build_rspec_summary(rspec: &RspecOutput) -> String {
         .saturating_sub(s.failure_count + s.pending_count);
     let mut result = format!("RSpec: {} passed, {} failed", passed, s.failure_count);
     if s.pending_count > 0 {
-        result.push_str(&format!(", {} pending", s.pending_count));
+        let _ = write!(result, ", {} pending", s.pending_count);
     }
-    result.push_str(&format!(" ({:.2}s)\n", s.duration));
+    let _ = writeln!(result, " ({:.2}s)", s.duration);
 
     let failures: Vec<&RspecExample> = rspec
         .examples
@@ -228,27 +229,23 @@ fn build_rspec_summary(rspec: &RspecOutput) -> String {
     result.push_str("\nFailures:\n");
 
     for (i, example) in failures.iter().take(MAX_RSPEC_FAILURES).enumerate() {
-        result.push_str(&format!(
-            "{}. ✗ {}\n   {}:{}\n",
+        let _ = write!(result, "{}. ✗ {}\n   {}:{}\n",
             i + 1,
             example.full_description,
             example.file_path,
-            example.line_number
-        ));
+            example.line_number);
 
         if let Some(exc) = &example.exception {
             let short_class = exc.class.split("::").last().unwrap_or(&exc.class);
             let first_msg = exc.message.lines().next().unwrap_or("");
-            result.push_str(&format!(
-                "   {}: {}\n",
+            let _ = writeln!(result, "   {}: {}",
                 short_class,
-                truncate(first_msg, 120)
-            ));
+                truncate(first_msg, 120));
 
             // First backtrace line not from gems/rspec internals
             for bt in &exc.backtrace {
                 if !bt.contains("/gems/") && !bt.contains("lib/rspec") {
-                    result.push_str(&format!("   {}\n", truncate(bt, 120)));
+                    let _ = writeln!(result, "   {}", truncate(bt, 120));
                     break;
                 }
             }
@@ -260,10 +257,8 @@ fn build_rspec_summary(rspec: &RspecOutput) -> String {
     }
 
     if failures.len() > MAX_RSPEC_FAILURES {
-        result.push_str(&format!(
-            "\n... +{} more failures\n",
-            failures.len() - MAX_RSPEC_FAILURES
-        ));
+        let _ = write!(result, "\n... +{} more failures\n",
+            failures.len() - MAX_RSPEC_FAILURES);
     }
 
     result.trim().to_string()
@@ -349,20 +344,18 @@ fn filter_rspec_text(output: &str) -> String {
     // If we found a summary line, build result
     if !summary_line.is_empty() {
         if failures.is_empty() {
-            return format!("RSpec: {}", summary_line);
+            return format!("RSpec: {summary_line}");
         }
-        let mut result = format!("RSpec: {}\n", summary_line);
+        let mut result = format!("RSpec: {summary_line}\n");
         for (i, failure) in failures.iter().take(MAX_RSPEC_FAILURES).enumerate() {
-            result.push_str(&format!("{}. ✗ {}\n", i + 1, failure));
+            let _ = writeln!(result, "{}. ✗ {}", i + 1, failure);
             if i < failures.len().min(MAX_RSPEC_FAILURES) - 1 {
                 result.push('\n');
             }
         }
         if failures.len() > MAX_RSPEC_FAILURES {
-            result.push_str(&format!(
-                "\n... +{} more failures\n",
-                failures.len() - MAX_RSPEC_FAILURES
-            ));
+            let _ = write!(result, "\n... +{} more failures\n",
+                failures.len() - MAX_RSPEC_FAILURES);
         }
         return result.trim().to_string();
     }
@@ -371,7 +364,7 @@ fn filter_rspec_text(output: &str) -> String {
     for line in output.lines().rev() {
         let t = line.trim();
         if t.contains("example") && (t.contains("failure") || t.contains("pending")) {
-            return format!("RSpec: {}", t);
+            return format!("RSpec: {t}");
         }
     }
 
@@ -379,7 +372,7 @@ fn filter_rspec_text(output: &str) -> String {
     fallback_tail(output, "rspec", 5)
 }
 
-/// Check if a line is a numbered failure like "1) User#full_name..."
+/// Check if a line is a numbered failure like "1) `User#full_name`..."
 fn is_numbered_failure(line: &str) -> bool {
     let trimmed = line.trim();
     if let Some(pos) = trimmed.find(')') {
@@ -415,7 +408,6 @@ fn compact_failure_block(block: &str) -> String {
             spec_file = t.trim_start_matches("# ").to_string();
         } else if t.starts_with('#') && (t.contains("/gems/") || t.contains("lib/rspec")) {
             // Skip gem backtrace
-            continue;
         } else {
             kept_lines.push(t.to_string());
         }
@@ -423,7 +415,7 @@ fn compact_failure_block(block: &str) -> String {
 
     let mut result = kept_lines.join("\n   ");
     if !spec_file.is_empty() {
-        result.push_str(&format!("\n   {}", spec_file));
+        let _ = write!(result, "\n   {spec_file}");
     }
     result
 }
@@ -446,7 +438,7 @@ mod tests {
               "status": "passed",
               "file_path": "./spec/models/user_spec.rb",
               "line_number": 5,
-              "run_time": 0.001234,
+              "run_time": 0.1_234,
               "pending_message": null,
               "exception": null
             },
@@ -648,14 +640,13 @@ mod tests {
         // Should NOT say "No examples found" — there was an error outside examples
         assert!(
             !result.contains("No examples found"),
-            "errors outside examples should not be treated as 'no examples': {}",
-            result
+            "errors outside examples should not be treated as 'no examples': {result}"
         );
     }
 
     #[test]
     fn test_filter_rspec_text_fallback() {
-        let text = r#"
+        let text = r"
 ..F.
 
 Failures:
@@ -666,7 +657,7 @@ Failures:
      # ./spec/models/user_spec.rb:5
 
 4 examples, 1 failure
-"#;
+";
         let result = filter_rspec_output(text);
         assert!(result.contains("RSpec:"));
         assert!(result.contains("4 examples, 1 failure"));
@@ -675,7 +666,7 @@ Failures:
 
     #[test]
     fn test_filter_rspec_text_fallback_extracts_failures() {
-        let text = r#"Randomized with seed 12345
+        let text = r#"Randomized with seed 12_345
 ..F...E..
 
 Failures:
@@ -744,8 +735,7 @@ Failures:
         assert!(!result.contains("6. ✗"), "should not show sixth inline");
         assert!(
             result.contains("+1 more"),
-            "should show overflow count: {}",
-            result
+            "should show overflow count: {result}"
         );
     }
 
@@ -768,7 +758,7 @@ Failures:
 
     #[test]
     fn test_strip_noise_spring() {
-        let input = "Running via Spring preloader in process 12345\n...\n3 examples, 0 failures";
+        let input = "Running via Spring preloader in process 12_345\n...\n3 examples, 0 failures";
         let result = strip_noise(input);
         assert!(!result.contains("Spring"));
         assert!(result.contains("3 examples"));
@@ -821,10 +811,7 @@ Failures:
 
         assert!(
             savings >= 60.0,
-            "RSpec all-pass: expected ≥60% savings, got {:.1}% (in={}, out={})",
-            savings,
-            input_tokens,
-            output_tokens
+            "RSpec all-pass: expected ≥60% savings, got {savings:.1}% (in={input_tokens}, out={output_tokens})"
         );
     }
 
@@ -839,17 +826,14 @@ Failures:
 
         assert!(
             savings >= 60.0,
-            "RSpec failures: expected ≥60% savings, got {:.1}% (in={}, out={})",
-            savings,
-            input_tokens,
-            output_tokens
+            "RSpec failures: expected ≥60% savings, got {savings:.1}% (in={input_tokens}, out={output_tokens})"
         );
     }
 
     #[test]
     fn test_token_savings_text_fallback() {
-        let input = r#"Running via Spring preloader in process 12345
-Randomized with seed 54321
+        let input = r#"Running via Spring preloader in process 12_345
+Randomized with seed 54_321
 ..F...E..F..
 
 Failures:
@@ -887,10 +871,7 @@ Coverage report generated for RSpec to /app/coverage.
 
         assert!(
             savings >= 30.0,
-            "RSpec text fallback: expected ≥30% savings, got {:.1}% (in={}, out={})",
-            savings,
-            input_tokens,
-            output_tokens
+            "RSpec text fallback: expected ≥30% savings, got {savings:.1}% (in={input_tokens}, out={output_tokens})"
         );
     }
 
@@ -908,7 +889,7 @@ Coverage report generated for RSpec to /app/coverage.
 
     #[test]
     fn test_filter_rspec_text_many_failures_caps_at_five() {
-        let text = r#"Randomized with seed 12345
+        let text = r"Randomized with seed 12_345
 .......FFFFFFF
 
 Failures:
@@ -942,15 +923,14 @@ Failures:
      # ./spec/models/role_spec.rb:35
 
 14 examples, 7 failures
-"#;
+";
         let result = filter_rspec_text(text);
         assert!(result.contains("1. ✗"), "should show first failure");
         assert!(result.contains("5. ✗"), "should show fifth failure");
         assert!(!result.contains("6. ✗"), "should not show sixth inline");
         assert!(
             result.contains("+2 more"),
-            "should show overflow count: {}",
-            result
+            "should show overflow count: {result}"
         );
     }
 
@@ -960,24 +940,22 @@ Failures:
     fn test_filter_rspec_text_header_to_failed_examples() {
         // Input that has "Failed examples:" directly (no "Failures:" block),
         // followed by a summary line
-        let text = r#"..F..
+        let text = r"..F..
 
 Failed examples:
 
 rspec ./spec/models/user_spec.rb:5 # User is valid
 
 5 examples, 1 failure
-"#;
+";
         let result = filter_rspec_text(text);
         assert!(
             result.contains("5 examples, 1 failure"),
-            "should contain summary: {}",
-            result
+            "should contain summary: {result}"
         );
         assert!(
             result.contains("RSpec:"),
-            "should have RSpec prefix: {}",
-            result
+            "should have RSpec prefix: {result}"
         );
     }
 
@@ -1008,8 +986,7 @@ rspec ./spec/models/user_spec.rb:5 # User is valid
             assert!(
                 args.iter()
                     .any(|a| a.starts_with("-f") && a.len() > 2 && !a.starts_with("--")),
-                "should detect {}",
-                flag
+                "should detect {flag}"
             );
         }
     }

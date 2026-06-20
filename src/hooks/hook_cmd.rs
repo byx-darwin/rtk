@@ -20,7 +20,7 @@ fn read_stdin_limited() -> Result<String> {
         .read_to_string(&mut input)
         .context("Failed to read stdin")?;
     if input.len() > STDIN_CAP {
-        anyhow::bail!("hook stdin exceeds {} byte limit", STDIN_CAP);
+        anyhow::bail!("hook stdin exceeds {STDIN_CAP} byte limit");
     }
     Ok(input)
 }
@@ -33,7 +33,7 @@ enum HookFormat {
     VsCode { command: String },
     /// GitHub Copilot CLI: camelCase `toolName` + `toolArgs` (JSON string), supports `modifiedArgs` for transparent rewrite.
     /// Carries the full parsed `toolArgs` object so we can rewrite `command` while preserving
-    /// host-supplied metadata (description, initial_wait, mode, …) the tool requires.
+    /// host-supplied metadata (description, `initial_wait`, mode, …) the tool requires.
     CopilotCli { command: String, args: Value },
     /// Non-bash tool, already uses rtk, or unknown format — pass through silently.
     PassThrough,
@@ -224,7 +224,7 @@ fn copilot_cli_response_from_decision(
 
 // ── Gemini hook ───────────────────────────────────────────────
 
-/// Run the Gemini CLI BeforeTool hook.
+/// Run the Gemini CLI `BeforeTool` hook.
 pub fn run_gemini() -> Result<()> {
     let input = read_stdin_limited()?;
 
@@ -286,7 +286,7 @@ fn print_gemini(decision: &str, rewrite: Option<&str>) {
 
 // ── Audit logging ─────────────────────────────────────────────
 
-/// Best-effort audit log when RTK_HOOK_AUDIT=1.
+/// Best-effort audit log when `RTK_HOOK_AUDIT=1`.
 fn audit_log(action: &str, original: &str, rewritten: &str) {
     if std::env::var("RTK_HOOK_AUDIT").as_deref() != Ok("1") {
         return;
@@ -394,7 +394,7 @@ fn process_claude_payload(v: &Value) -> PayloadAction {
     }
 }
 
-/// Run the Claude Code PreToolUse hook natively.
+/// Run the Claude Code `PreToolUse` hook natively.
 pub fn run_claude() -> Result<()> {
     let input = read_stdin_limited()?;
 
@@ -441,7 +441,7 @@ fn run_claude_inner(input: &str) -> Option<String> {
 // ── Cursor native hook ─────────────────────────────────────────
 
 /// Cursor on Windows ships hook payloads with one or more leading
-/// UTF-8 BOMs (`EF BB BF`, sometimes doubled), which serde_json
+/// UTF-8 BOMs (`EF BB BF`, sometimes doubled), which `serde_json`
 /// refuses to parse. Strip them defensively so the rewrite path keeps
 /// working instead of silently returning `{}`.
 fn strip_leading_bom(input: &str) -> &str {
@@ -462,24 +462,22 @@ pub fn run_cursor() -> Result<()> {
         return Ok(());
     }
 
-    let v: Value = match serde_json::from_str(input) {
-        Ok(v) => v,
-        Err(_) => {
-            let _ = writeln!(io::stdout(), "{{}}");
-            return Ok(());
-        }
+    let v: Value = if let Ok(v) = serde_json::from_str(input) {
+        v
+    } else {
+        let _ = writeln!(io::stdout(), "{{}}");
+        return Ok(());
     };
 
-    let cmd = match v
+    let cmd = if let Some(c) = v
         .pointer("/tool_input/command")
         .and_then(|c| c.as_str())
         .filter(|c| !c.is_empty())
     {
-        Some(c) => c.to_string(),
-        None => {
-            let _ = writeln!(io::stdout(), "{{}}");
-            return Ok(());
-        }
+        c.to_string()
+    } else {
+        let _ = writeln!(io::stdout(), "{{}}");
+        return Ok(());
     };
 
     let output = match decide_hook_action(&cmd, permissions::Host::Cursor) {
@@ -917,12 +915,12 @@ mod tests {
 
     #[test]
     fn test_claude_rewrite_preserves_tool_input_fields() {
-        let input = claude_input_with_fields("git status", 30000, "Check repo status");
+        let input = claude_input_with_fields("git status", 30_000, "Check repo status");
         let result = run_claude_inner(&input).unwrap();
         let v: Value = serde_json::from_str(&result).unwrap();
         let updated = &v["hookSpecificOutput"]["updatedInput"];
         assert_eq!(updated["command"], "rtk git status");
-        assert_eq!(updated["timeout"], 30000);
+        assert_eq!(updated["timeout"], 30_000);
         assert_eq!(updated["description"], "Check repo status");
     }
 
@@ -1125,7 +1123,7 @@ mod tests {
         // serde_json rejects BOM-prefixed input, so without the strip
         // the hook returned `{}` and the rewrite became a silent no-op.
         let payload = cursor_input("git status");
-        let with_single_bom = format!("\u{feff}{}", payload);
+        let with_single_bom = format!("\u{feff}{payload}");
         let result = run_cursor_allowed(&with_single_bom);
         let v: Value = serde_json::from_str(&result).unwrap();
         assert_eq!(v["continue"], true);
@@ -1140,7 +1138,7 @@ mod tests {
         // tracer wrapping `rtk hook cursor` on Cursor 3.2.x. This is
         // the real-world payload shape the loop needs to survive.
         let payload = cursor_input("git status");
-        let with_double_bom = format!("\u{feff}\u{feff}{}", payload);
+        let with_double_bom = format!("\u{feff}\u{feff}{payload}");
         let result = run_cursor_allowed(&with_double_bom);
         let v: Value = serde_json::from_str(&result).unwrap();
         assert_eq!(v["continue"], true);
@@ -1183,7 +1181,7 @@ mod tests {
                 .open(&log_path)
                 .unwrap();
             let ts = chrono::Local::now().format("%Y-%m-%dT%H:%M:%S");
-            writeln!(file, "{} | rewrite | git status | rtk git status", ts).unwrap();
+            writeln!(file, "{ts} | rewrite | git status | rtk git status").unwrap();
         }
 
         let content = std::fs::read_to_string(&log_path).unwrap();
@@ -1191,8 +1189,7 @@ mod tests {
         assert_eq!(
             parts.len(),
             4,
-            "Expected 4 pipe-delimited fields, got: {:?}",
-            parts
+            "Expected 4 pipe-delimited fields, got: {parts:?}"
         );
         assert_eq!(parts[1], "rewrite");
         assert_eq!(parts[2], "git status");
@@ -1215,8 +1212,7 @@ mod tests {
         let sanitized = sanitize_log_field("git log | head");
         assert!(
             !sanitized.contains(" | "),
-            "unescaped ' | ' breaks field parsing: {}",
-            sanitized
+            "unescaped ' | ' breaks field parsing: {sanitized}"
         );
         assert!(sanitized.contains("\\|"));
     }

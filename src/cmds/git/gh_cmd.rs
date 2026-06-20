@@ -13,6 +13,8 @@ use regex::Regex;
 use serde_json::Value;
 use std::process::Command;
 
+use std::fmt::Write;
+
 lazy_static! {
     static ref HTML_COMMENT_RE: Regex = Regex::new(r"(?s)<!--.*?-->").unwrap();
     static ref BADGE_LINE_RE: Regex =
@@ -273,13 +275,13 @@ fn format_pr_list(json: &Value, ultra_compact: bool) -> String {
         .collect();
     const MAX_LIST: usize = CAP_LIST;
     for line in all_lines.iter().take(MAX_LIST) {
-        out.push_str(&format!("{}\n", line));
+        let _ = writeln!(out, "{line}");
     }
     if all_lines.len() > MAX_LIST {
-        out.push_str(&format!("  … +{} more\n", all_lines.len() - MAX_LIST));
+        let _ = writeln!(out, "  … +{} more", all_lines.len() - MAX_LIST);
         let all_text = all_lines.join("\n");
         if let Some(hint) = crate::core::tee::force_tee_tail_hint(&all_text, "gh-prs", MAX_LIST + 1) {
-            out.push_str(&format!("  {}\n", hint));
+            let _ = writeln!(out, "  {hint}");
         }
     }
     out
@@ -351,7 +353,7 @@ fn view_pr(args: &[String], _verbose: u8, ultra_compact: bool) -> Result<i32> {
         cmd.arg(arg);
     }
     let label = match pr_number_opt.as_deref() {
-        Some(id) => format!("pr view {}", id),
+        Some(id) => format!("pr view {id}"),
         None => "pr view".to_string(),
     };
     run_gh_json(cmd, &label, |json| format_pr_view(json, ultra_compact))
@@ -367,15 +369,15 @@ fn format_pr_view(json: &Value, ultra_compact: bool) -> String {
     let mergeable = json["mergeable"].as_str().unwrap_or("UNKNOWN");
 
     let icon = state_icon(state, ultra_compact);
-    out.push_str(&format!("{} PR #{}: {}\n", icon, number, title));
-    out.push_str(&format!("  {}\n", author));
+    let _ = writeln!(out, "{icon} PR #{number}: {title}");
+    let _ = writeln!(out, "  {author}");
 
     let mergeable_str = match mergeable {
         "MERGEABLE" => "[ok]",
         "CONFLICTING" => "[x]",
         _ => "?",
     };
-    out.push_str(&format!("  {} | {}\n", state, mergeable_str));
+    let _ = writeln!(out, "  {state} | {mergeable_str}");
 
     if let Some(reviews) = json["reviews"]["nodes"].as_array() {
         let approved = reviews
@@ -387,10 +389,7 @@ fn format_pr_view(json: &Value, ultra_compact: bool) -> String {
             .filter(|r| r["state"].as_str() == Some("CHANGES_REQUESTED"))
             .count();
         if approved > 0 || changes > 0 {
-            out.push_str(&format!(
-                "  Reviews: {} approved, {} changes requested\n",
-                approved, changes
-            ));
+            let _ = writeln!(out, "  Reviews: {approved} approved, {changes} changes requested");
         }
     }
 
@@ -412,19 +411,19 @@ fn format_pr_view(json: &Value, ultra_compact: bool) -> String {
             .count();
         if ultra_compact {
             if failed > 0 {
-                out.push_str(&format!("  [x]{}/{}  {} fail\n", passed, total, failed));
+                let _ = writeln!(out, "  [x]{passed}/{total}  {failed} fail");
             } else {
-                out.push_str(&format!("  {}/{}\n", passed, total));
+                let _ = writeln!(out, "  {passed}/{total}");
             }
         } else {
-            out.push_str(&format!("  Checks: {}/{} passed\n", passed, total));
+            let _ = writeln!(out, "  Checks: {passed}/{total} passed");
             if failed > 0 {
-                out.push_str(&format!("  [warn] {} checks failed\n", failed));
+                let _ = writeln!(out, "  [warn] {failed} checks failed");
             }
         }
     }
 
-    out.push_str(&format!("  {}\n", url));
+    let _ = writeln!(out, "  {url}");
 
     if let Some(body) = json["body"].as_str() {
         if !body.is_empty() {
@@ -432,7 +431,7 @@ fn format_pr_view(json: &Value, ultra_compact: bool) -> String {
             if !body_filtered.is_empty() {
                 out.push('\n');
                 for line in body_filtered.lines() {
-                    out.push_str(&format!("  {}\n", line));
+                    let _ = writeln!(out, "  {line}");
                 }
             } else {
                 out.push_str("\n  (body contained only badges/images/comments)\n");
@@ -455,7 +454,7 @@ fn pr_checks(args: &[String], _verbose: u8, _ultra_compact: bool) -> Result<i32>
         cmd.arg(arg);
     }
     let label = match pr_number_opt.as_deref() {
-        Some(id) => format!("pr checks {}", id),
+        Some(id) => format!("pr checks {id}"),
         None => "pr checks".to_string(),
     };
     runner::run_filtered(
@@ -488,15 +487,15 @@ fn format_pr_checks(stdout: &str) -> String {
 
     let mut out = String::new();
     out.push_str("CI Checks Summary:\n");
-    out.push_str(&format!("  [ok] Passed: {}\n", passed));
-    out.push_str(&format!("  [FAIL] Failed: {}\n", failed));
+    let _ = writeln!(out, "  [ok] Passed: {passed}");
+    let _ = writeln!(out, "  [FAIL] Failed: {failed}");
     if pending > 0 {
-        out.push_str(&format!("  [pending] Pending: {}\n", pending));
+        let _ = writeln!(out, "  [pending] Pending: {pending}");
     }
     if !failed_checks.is_empty() {
         out.push_str("\n  Failed checks:\n");
         for check in failed_checks {
-            out.push_str(&format!("    {}\n", check));
+            let _ = writeln!(out, "    {check}");
         }
     }
     out
@@ -531,7 +530,7 @@ fn format_pr_status(json: &Value) -> String {
     }
 
     if let Some(created_by) = json["createdBy"].as_array() {
-        out.push_str(&format!("Your PRs ({}):\n", created_by.len()));
+        let _ = writeln!(out, "Your PRs ({}):", created_by.len());
         for pr in created_by.iter().take(5) {
             let entry = format_pr_status_entry(pr);
             if !entry.is_empty() {
@@ -570,9 +569,9 @@ fn format_pr_status_entry(pr: &Value) -> String {
                 })
                 .count();
 
-            out.push_str(&format!(" checks {}/{}", passed, total));
+            let _ = write!(out, " checks {passed}/{total}");
             if failed > 0 {
-                out.push_str(&format!(" fail {}", failed));
+                let _ = write!(out, " fail {failed}");
             }
         }
     }
@@ -632,13 +631,13 @@ fn format_issue_list(json: &Value, ultra_compact: bool) -> String {
         .collect();
     const MAX_LIST: usize = CAP_LIST;
     for line in all_lines.iter().take(MAX_LIST) {
-        out.push_str(&format!("{}\n", line));
+        let _ = writeln!(out, "{line}");
     }
     if all_lines.len() > MAX_LIST {
-        out.push_str(&format!("  … +{} more\n", all_lines.len() - MAX_LIST));
+        let _ = writeln!(out, "  … +{} more", all_lines.len() - MAX_LIST);
         let all_text = all_lines.join("\n");
         if let Some(hint) = crate::core::tee::force_tee_tail_hint(&all_text, "gh-issues", MAX_LIST + 1) {
-            out.push_str(&format!("  {}\n", hint));
+            let _ = writeln!(out, "  {hint}");
         }
     }
     out
@@ -664,7 +663,7 @@ fn view_issue(args: &[String], _verbose: u8) -> Result<i32> {
         cmd.arg(arg);
     }
     let label = match issue_number_opt.as_deref() {
-        Some(id) => format!("issue view {}", id),
+        Some(id) => format!("issue view {id}"),
         None => "issue view".to_string(),
     };
     run_gh_json(cmd, &label, format_issue_view)
@@ -683,10 +682,10 @@ fn format_issue_view(json: &Value) -> String {
     } else {
         "[closed]"
     };
-    out.push_str(&format!("{} Issue #{}: {}\n", icon, number, title));
-    out.push_str(&format!("  Author: @{}\n", author));
-    out.push_str(&format!("  Status: {}\n", state));
-    out.push_str(&format!("  URL: {}\n", url));
+    let _ = writeln!(out, "{icon} Issue #{number}: {title}");
+    let _ = writeln!(out, "  Author: @{author}");
+    let _ = writeln!(out, "  Status: {state}");
+    let _ = writeln!(out, "  URL: {url}");
 
     if let Some(body) = json["body"].as_str() {
         if !body.is_empty() {
@@ -694,7 +693,7 @@ fn format_issue_view(json: &Value) -> String {
             if !body_filtered.is_empty() {
                 out.push_str("\n  Description:\n");
                 for line in body_filtered.lines() {
-                    out.push_str(&format!("    {}\n", line));
+                    let _ = writeln!(out, "    {line}");
                 }
             } else {
                 out.push_str("\n  Description: (body contained only badges/images/comments)\n");
@@ -764,7 +763,7 @@ fn format_run_list(json: &Value, ultra_compact: bool) -> String {
                 _ => "[pending]",
             }
         };
-        out.push_str(&format!("  {} {} [{}]\n", icon, truncate(name, 50), id));
+        let _ = writeln!(out, "  {} {} [{}]", icon, truncate(name, 50), id);
     }
     out
 }
@@ -797,7 +796,7 @@ fn view_run(args: &[String], _verbose: u8) -> Result<i32> {
         cmd.arg(arg);
     }
     let label = match run_id_opt.as_deref() {
-        Some(id) => format!("run view {}", id),
+        Some(id) => format!("run view {id}"),
         None => "run view".to_string(),
     };
     let run_id_owned = run_id_opt.unwrap_or_default();
@@ -819,7 +818,7 @@ fn format_run_view(stdout: &str, run_id: &str) -> String {
     if run_id.is_empty() {
         out.push_str("Workflow Run\n");
     } else {
-        out.push_str(&format!("Workflow Run #{}\n", run_id));
+        let _ = writeln!(out, "Workflow Run #{run_id}");
     }
     for line in stdout.lines() {
         if line.contains("JOBS") {
@@ -830,10 +829,10 @@ fn format_run_view(stdout: &str, run_id: &str) -> String {
                 continue;
             }
             if line.contains("[x]") || line.contains("fail") {
-                out.push_str(&format!("  [FAIL] {}\n", line.trim()));
+                let _ = writeln!(out, "  [FAIL] {}", line.trim());
             }
         } else if line.contains("Status:") || line.contains("Conclusion:") {
-            out.push_str(&format!("  {}\n", line.trim()));
+            let _ = writeln!(out, "  {}", line.trim());
         }
     }
     out
@@ -871,13 +870,13 @@ fn format_repo_view(json: &Value) -> String {
     let private = json["isPrivate"].as_bool().unwrap_or(false);
     let visibility = if private { "[private]" } else { "[public]" };
 
-    out.push_str(&format!("{}/{}\n", owner, name));
-    out.push_str(&format!("  {}\n", visibility));
+    let _ = writeln!(out, "{owner}/{name}");
+    let _ = writeln!(out, "  {visibility}");
     if !description.is_empty() {
-        out.push_str(&format!("  {}\n", truncate(description, 80)));
+        let _ = writeln!(out, "  {}", truncate(description, 80));
     }
-    out.push_str(&format!("  {} stars | {} forks\n", stars, forks));
-    out.push_str(&format!("  {}\n", url));
+    let _ = writeln!(out, "  {stars} stars | {forks} forks");
+    let _ = writeln!(out, "  {url}");
     out
 }
 
@@ -895,7 +894,7 @@ fn pr_create(args: &[String], _verbose: u8) -> Result<i32> {
             let url = stdout.trim();
             let pr_num = url.rsplit('/').next().unwrap_or("");
             let detail = if !pr_num.is_empty() && pr_num.chars().all(|c| c.is_ascii_digit()) {
-                format!("#{} {}", pr_num, url)
+                format!("#{pr_num} {url}")
             } else {
                 url.to_string()
             };
@@ -916,7 +915,7 @@ fn pr_merge(args: &[String], _verbose: u8) -> Result<i32> {
 }
 
 /// Flags that change `gh pr diff` output from unified diff to a different format.
-/// When present, compact_diff would produce empty output since it expects diff headers.
+/// When present, `compact_diff` would produce empty output since it expects diff headers.
 fn has_non_diff_format_flag(args: &[String]) -> bool {
     args.iter().any(|a| {
         a == "--name-only"
@@ -962,7 +961,7 @@ fn pr_action(action: &str, args: &[String], _verbose: u8) -> Result<i32> {
     let pr_num = args[1..]
         .iter()
         .find(|a| !a.starts_with('-'))
-        .map(|s| format!("#{}", s))
+        .map(|s| format!("#{s}"))
         .unwrap_or_default();
     let mut cmd = resolved_command("gh");
     cmd.arg("pr");
@@ -973,7 +972,7 @@ fn pr_action(action: &str, args: &[String], _verbose: u8) -> Result<i32> {
     runner::run_filtered(
         cmd,
         "gh",
-        &format!("pr {}", subcmd),
+        &format!("pr {subcmd}"),
         move |_stdout| ok_confirmation(&action, &pr_num),
         RunOptions::stdout_only().early_exit_on_failure(),
     )
@@ -1493,7 +1492,7 @@ mod tests {
     #[test]
     fn test_filter_markdown_body_token_savings() {
         // Realistic PR body with noise
-        let input = r#"<!-- This PR template is auto-generated -->
+        let input = r"<!-- This PR template is auto-generated -->
 <!-- Please fill in the following sections -->
 
 ## Summary
@@ -1525,7 +1524,7 @@ Added smart markdown filtering for gh issue/pr view commands.
 ___
 
 <!-- Do not edit below this line -->
-<!-- Auto-generated footer -->"#;
+<!-- Auto-generated footer -->";
 
         let result = filter_markdown_body(input);
 
@@ -1539,10 +1538,7 @@ ___
 
         assert!(
             savings >= 30.0,
-            "Expected ≥30% savings, got {:.1}% (input: {} tokens, output: {} tokens)",
-            savings,
-            input_tokens,
-            output_tokens
+            "Expected ≥30% savings, got {savings:.1}% (input: {input_tokens} tokens, output: {output_tokens} tokens)"
         );
 
         // Verify meaningful content preserved
@@ -1572,8 +1568,7 @@ ___
         let out = format_pr_view(&json, false);
         assert!(
             out.contains("(body contained only badges/images/comments)"),
-            "expected fallback note when body filters to empty, got:\n{}",
-            out
+            "expected fallback note when body filters to empty, got:\n{out}"
         );
     }
 
@@ -1592,8 +1587,7 @@ ___
         let out = format_pr_view(&json, false);
         assert!(
             !out.contains("(body contained only badges/images/comments)"),
-            "fallback note should not fire when body has real content, got:\n{}",
-            out
+            "fallback note should not fire when body has real content, got:\n{out}"
         );
         assert!(out.contains("## Summary"));
         assert!(out.contains("Fix the thing."));
@@ -1630,8 +1624,7 @@ ___
         let out = format_issue_view(&json);
         assert!(
             out.contains("(body contained only badges/images/comments)"),
-            "expected fallback note when issue body filters to empty, got:\n{}",
-            out
+            "expected fallback note when issue body filters to empty, got:\n{out}"
         );
     }
 }

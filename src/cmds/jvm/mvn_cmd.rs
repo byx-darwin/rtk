@@ -16,6 +16,8 @@ use std::ffi::OsString;
 use std::path::Path;
 use std::process::Command;
 
+use std::fmt::Write;
+
 /// Cap on emitted failing test-class blocks and `[ERROR] Failures:` summary
 /// entries — test-failure cap class, same binding as pytest/rspec/rake/runner.
 const MAX_MVN_FAILING_CLASSES: usize = CAP_WARNINGS;
@@ -90,7 +92,7 @@ pub fn detect_phase(args: &[String]) -> MvnPhase {
     let last = args
         .iter()
         .filter(|a| !a.starts_with('-'))
-        .map(|s| s.as_str())
+        .map(std::string::String::as_str)
         .next_back()
         .unwrap_or("");
 
@@ -305,8 +307,8 @@ impl<'a> SurefireBlock<'a> {
 
         if self.in_block {
             if let Some(caps) = CLOSE.captures(line) {
-                let fail = caps.get(1).map(|m| m.as_str() != "0").unwrap_or(false);
-                let err = caps.get(2).map(|m| m.as_str() != "0").unwrap_or(false);
+                let fail = caps.get(1).is_some_and(|m| m.as_str() != "0");
+                let err = caps.get(2).is_some_and(|m| m.as_str() != "0");
                 if fail || err {
                     let lines = std::mem::take(&mut self.block_lines);
                     let running = self.block_running.take();
@@ -503,7 +505,7 @@ impl FailuresSummaryCap {
             return;
         }
         if self.dropped > 0 {
-            out.push_str(&format!("\n… +{} more failures\n", self.dropped));
+            let _ = writeln!(out, "\n… +{} more failures", self.dropped);
         }
         self.in_summary = false;
         self.emitted = 0;
@@ -515,7 +517,7 @@ impl FailuresSummaryCap {
     /// the resulting filtered output is still well-formed.
     fn finish(&mut self, out: &mut String) {
         if self.in_summary && self.dropped > 0 {
-            out.push_str(&format!("\n… +{} more failures\n", self.dropped));
+            let _ = writeln!(out, "\n… +{} more failures", self.dropped);
         }
     }
 }
@@ -606,10 +608,7 @@ fn filter_surefire_with_cap(raw: &str, cap: usize) -> String {
     block.finish(&mut out);
     summary.finish(&mut out);
     if dropped_failing > 0 {
-        out.push_str(&format!(
-            "\n… +{} more failing test classes\n",
-            dropped_failing
-        ));
+        let _ = writeln!(out, "\n… +{dropped_failing} more failing test classes");
     }
     out
 }
@@ -773,10 +772,7 @@ fn filter_package_with_cap(raw: &str, cap: usize) -> String {
     block.finish(&mut out);
     summary.finish(&mut out);
     if dropped_failing > 0 {
-        out.push_str(&format!(
-            "\n… +{} more failing test classes\n",
-            dropped_failing
-        ));
+        let _ = writeln!(out, "\n… +{dropped_failing} more failing test classes");
     }
     out
 }
@@ -1083,8 +1079,7 @@ mod tests {
         let savings = 100.0 - (count_tokens(&o) as f64 / count_tokens(i) as f64 * 100.0);
         assert!(
             savings >= 50.0,
-            "pass-fixture savings >=50%, got {:.1}%",
-            savings
+            "pass-fixture savings >=50%, got {savings:.1}%"
         );
     }
 
@@ -1102,23 +1097,19 @@ mod tests {
         let o = filter_surefire(i);
         assert!(
             !o.contains("at org.junit."),
-            "framework frames stripped; got:\n{}",
-            o
+            "framework frames stripped; got:\n{o}"
         );
         assert!(
             !o.contains("Running org.apache.commons.cli.ConverterTests"),
-            "passing-test Running line dropped; got:\n{}",
-            o
+            "passing-test Running line dropped; got:\n{o}"
         );
         assert!(
             o.contains("BUILD SUCCESS"),
-            "footer preserved; got:\n{}",
-            o
+            "footer preserved; got:\n{o}"
         );
         assert!(
             o.contains("Tests run: 977, Failures: 0"),
-            "aggregate preserved; got:\n{}",
-            o
+            "aggregate preserved; got:\n{o}"
         );
     }
 
@@ -1128,23 +1119,19 @@ mod tests {
         let o = filter_surefire(i);
         assert!(
             o.contains("Failures: 1"),
-            "failing aggregate preserved; got:\n{}",
-            o
+            "failing aggregate preserved; got:\n{o}"
         );
         assert!(
             o.contains("AssertionFailedError"),
-            "exception class preserved; got:\n{}",
-            o
+            "exception class preserved; got:\n{o}"
         );
         assert!(
             o.contains("at org.apache.commons.cli.RtkInducedFailTest.rtkInducedFailure"),
-            "user-code frame preserved; got:\n{}",
-            o
+            "user-code frame preserved; got:\n{o}"
         );
         assert!(
             !o.contains("at org.junit."),
-            "framework frames stripped in failing block; got:\n{}",
-            o
+            "framework frames stripped in failing block; got:\n{o}"
         );
     }
 
@@ -1157,13 +1144,11 @@ mod tests {
         // CLOSE matched → passing block dropped silently.
         assert!(
             !o.contains("Running x.Foo"),
-            "2.x ` - in ` close-line matched; passing block dropped; got:\n{}",
-            o
+            "2.x ` - in ` close-line matched; passing block dropped; got:\n{o}"
         );
         assert!(
             o.contains("BUILD SUCCESS"),
-            "footer preserved; got:\n{}",
-            o
+            "footer preserved; got:\n{o}"
         );
     }
 
@@ -1175,8 +1160,7 @@ mod tests {
         let o = filter_surefire(i);
         assert!(
             !o.contains("Running x.Skip"),
-            "[WARNING] close-line matched; block dropped; got:\n{}",
-            o
+            "[WARNING] close-line matched; block dropped; got:\n{o}"
         );
     }
 
@@ -1195,12 +1179,11 @@ mod tests {
                  \n\
                  [INFO] BUILD FAILURE\n";
         let o = filter_surefire(i);
-        assert!(o.contains("AssertionFailedError"), "exception preserved; got:\n{}", o);
-        assert!(o.contains("at x.Foo.bar"), "user frame preserved; got:\n{}", o);
+        assert!(o.contains("AssertionFailedError"), "exception preserved; got:\n{o}");
+        assert!(o.contains("at x.Foo.bar"), "user frame preserved; got:\n{o}");
         assert!(
             !o.contains("at org.junit."),
-            "framework frame stripped in trail; got:\n{}",
-            o
+            "framework frame stripped in trail; got:\n{o}"
         );
     }
 
@@ -1216,33 +1199,27 @@ mod tests {
         let o = filter_surefire(i);
         assert!(
             o.contains("AssertionFailedError: failOne: addition should equal five"),
-            "first failure message preserved; got:\n{}",
-            o
+            "first failure message preserved; got:\n{o}"
         );
         assert!(
             o.contains("IllegalStateException: failTwo: induced error"),
-            "second failure (ERROR! subline) message preserved; got:\n{}",
-            o
+            "second failure (ERROR! subline) message preserved; got:\n{o}"
         );
         assert!(
             o.contains("at com.example.rtk.CalcTest.failOne(CalcTest.java:12)"),
-            "first user frame preserved; got:\n{}",
-            o
+            "first user frame preserved; got:\n{o}"
         );
         assert!(
             o.contains("at com.example.rtk.CalcTest.failTwo(CalcTest.java:17)"),
-            "second user frame preserved; got:\n{}",
-            o
+            "second user frame preserved; got:\n{o}"
         );
         assert!(
             !o.contains("at org.junit."),
-            "junit frames stripped; got:\n{}",
-            o
+            "junit frames stripped; got:\n{o}"
         );
         assert!(
             !o.contains("at java.base/"),
-            "jdk frames stripped; got:\n{}",
-            o
+            "jdk frames stripped; got:\n{o}"
         );
     }
 
@@ -1254,23 +1231,19 @@ mod tests {
         let o = filter_package(i);
         assert!(
             o.contains("AssertionFailedError: failOne: addition should equal five"),
-            "first failure message preserved; got:\n{}",
-            o
+            "first failure message preserved; got:\n{o}"
         );
         assert!(
             o.contains("IllegalStateException: failTwo: induced error"),
-            "second failure message preserved; got:\n{}",
-            o
+            "second failure message preserved; got:\n{o}"
         );
         assert!(
             !o.contains("at org.junit."),
-            "junit frames stripped; got:\n{}",
-            o
+            "junit frames stripped; got:\n{o}"
         );
         assert!(
             !o.contains("at java.base/"),
-            "jdk frames stripped; got:\n{}",
-            o
+            "jdk frames stripped; got:\n{o}"
         );
     }
 
@@ -1301,21 +1274,18 @@ mod tests {
                  [INFO] BUILD FAILURE\n";
         let o = filter_surefire_with_cap(i, 1);
 
-        assert!(o.contains("boomA"), "first class kept; got:\n{}", o);
+        assert!(o.contains("boomA"), "first class kept; got:\n{o}");
         assert!(
             !o.contains("Running x.MultiFail") && !o.contains("boomFirst"),
-            "capped class first block dropped; got:\n{}",
-            o
+            "capped class first block dropped; got:\n{o}"
         );
         assert!(
             !o.contains("x.MultiFail.second") && !o.contains("boomSecond"),
-            "capped class second per-test block dropped (re-arm inherits drop); got:\n{}",
-            o
+            "capped class second per-test block dropped (re-arm inherits drop); got:\n{o}"
         );
         assert!(
             o.contains("… +1 more failing test classes"),
-            "tail counts one class, not one per failure; got:\n{}",
-            o
+            "tail counts one class, not one per failure; got:\n{o}"
         );
     }
 
@@ -1336,16 +1306,14 @@ mod tests {
                  [ERROR] Tests run: 2, Failures: 2, Errors: 0, Skipped: 0\n\
                  [INFO] BUILD FAILURE\n";
         let o = filter_surefire(i);
-        assert!(o.contains("boomSecond"), "second block kept; got:\n{}", o);
+        assert!(o.contains("boomSecond"), "second block kept; got:\n{o}");
         assert!(
             o.contains("[INFO] Results:"),
-            "Results boundary disarms re-arm and is kept; got:\n{}",
-            o
+            "Results boundary disarms re-arm and is kept; got:\n{o}"
         );
         assert!(
             o.contains("[ERROR] Tests run: 2, Failures: 2"),
-            "aggregate kept; got:\n{}",
-            o
+            "aggregate kept; got:\n{o}"
         );
     }
 
@@ -1365,16 +1333,14 @@ mod tests {
                  \n\
                  [INFO] BUILD FAILURE\n";
         let o = filter_surefire(i);
-        assert!(o.contains("boomFirst"), "first block kept; got:\n{}", o);
+        assert!(o.contains("boomFirst"), "first block kept; got:\n{o}");
         assert!(
             o.contains("boomSecond"),
-            "second block re-enters trail across double blank; got:\n{}",
-            o
+            "second block re-enters trail across double blank; got:\n{o}"
         );
         assert!(
             !o.contains("\n\n\n"),
-            "no spurious blank lines leak; got:\n{:?}",
-            o
+            "no spurious blank lines leak; got:\n{o:?}"
         );
     }
 
@@ -1418,8 +1384,7 @@ mod tests {
         let savings = 100.0 - (count_tokens(&o) as f64 / count_tokens(i) as f64 * 100.0);
         assert!(
             savings >= 30.0,
-            "multifail slice ≥30% savings (dense failure-signal fixture), got {:.1}%",
-            savings
+            "multifail slice ≥30% savings (dense failure-signal fixture), got {savings:.1}%"
         );
     }
 
@@ -1433,29 +1398,24 @@ mod tests {
         let o = filter_surefire(i);
         assert!(
             o.contains("[ERROR] Failed to execute goal"),
-            "goal terminator kept; got:\n{}",
-            o
+            "goal terminator kept; got:\n{o}"
         );
-        assert!(!o.contains("[Help 1]"), "help link stripped; got:\n{}", o);
+        assert!(!o.contains("[Help 1]"), "help link stripped; got:\n{o}");
         assert!(
             !o.contains("Re-run Maven"),
-            "re-run hint stripped; got:\n{}",
-            o
+            "re-run hint stripped; got:\n{o}"
         );
         assert!(
             !o.contains("To see the full stack trace"),
-            "stack-trace hint stripped; got:\n{}",
-            o
+            "stack-trace hint stripped; got:\n{o}"
         );
         assert!(
             !o.contains("See dump files"),
-            "dump-file pointer stripped; got:\n{}",
-            o
+            "dump-file pointer stripped; got:\n{o}"
         );
         assert!(
             !o.lines().any(|l| l.trim_end() == "[ERROR]"),
-            "bare [ERROR] dividers stripped; got:\n{}",
-            o
+            "bare [ERROR] dividers stripped; got:\n{o}"
         );
     }
 
@@ -1480,18 +1440,16 @@ mod tests {
     fn surefire_keeps_compile_continuation_on_test_phase() {
         let i = include_str!("../../../tests/fixtures/mvn_test_compile_fail_slice_raw.txt");
         let o = filter_surefire(i);
-        assert!(o.contains("cannot find symbol"), "ERROR line preserved; got:\n{}", o);
+        assert!(o.contains("cannot find symbol"), "ERROR line preserved; got:\n{o}");
         assert!(
             o.contains("symbol:   variable bar"),
-            "indented `symbol:` continuation preserved; got:\n{}",
-            o
+            "indented `symbol:` continuation preserved; got:\n{o}"
         );
         assert!(
             o.contains("location: class org.apache.commons.cli.CompileBreaker"),
-            "indented `location:` continuation preserved; got:\n{}",
-            o
+            "indented `location:` continuation preserved; got:\n{o}"
         );
-        assert!(o.contains("BUILD FAILURE"), "footer preserved; got:\n{}", o);
+        assert!(o.contains("BUILD FAILURE"), "footer preserved; got:\n{o}");
     }
 
     /// Regression guard on the package path so the install/verify route does
@@ -1502,16 +1460,14 @@ mod tests {
     fn package_still_keeps_compile_error_continuation_after_refactor() {
         let i = include_str!("../../../tests/fixtures/mvn_compile_error_slice_raw.txt");
         let o = filter_package(i);
-        assert!(o.contains("cannot find symbol"), "ERROR line preserved; got:\n{}", o);
+        assert!(o.contains("cannot find symbol"), "ERROR line preserved; got:\n{o}");
         assert!(
             o.contains("symbol:   variable bar"),
-            "indented `symbol:` continuation preserved; got:\n{}",
-            o
+            "indented `symbol:` continuation preserved; got:\n{o}"
         );
         assert!(
             o.contains("location: class org.apache.commons.cli.CompileBreaker"),
-            "indented `location:` continuation preserved; got:\n{}",
-            o
+            "indented `location:` continuation preserved; got:\n{o}"
         );
     }
 
@@ -1533,18 +1489,15 @@ mod tests {
         let o = filter_surefire(i);
         assert!(
             o.contains("2.341 s"),
-            "raw close-line duration preserved; got:\n{}",
-            o
+            "raw close-line duration preserved; got:\n{o}"
         );
         assert!(
             o.contains("Total time:  4.567 s"),
-            "raw total time preserved; got:\n{}",
-            o
+            "raw total time preserved; got:\n{o}"
         );
         assert!(
             !o.contains("Time elapsed: T s"),
-            "no normalisation in production; got:\n{}",
-            o
+            "no normalisation in production; got:\n{o}"
         );
     }
 
@@ -1554,8 +1507,7 @@ mod tests {
         let o = filter_surefire(i);
         assert!(
             o.contains("BUILD ÉCHEC"),
-            "footer-guard must pass through non-English output; got:\n{}",
-            o
+            "footer-guard must pass through non-English output; got:\n{o}"
         );
         // Confirm we did NOT filter — input length preserved (modulo ANSI strip, which is a no-op here)
         assert_eq!(
@@ -1572,8 +1524,7 @@ mod tests {
         // No BUILD footer → passthrough; user sees the `[ERROR] no POM` line.
         assert!(
             o.contains("there is no POM"),
-            "no-pom error preserved; got:\n{}",
-            o
+            "no-pom error preserved; got:\n{o}"
         );
     }
 
@@ -1626,15 +1577,12 @@ mod tests {
              [INFO] -----< x >-----\n",
         );
         for n in 1..=5 {
-            i.push_str(&format!(
-                "[INFO] Running x.Fail{n}\n\
+            let _ = write!(i, "[INFO] Running x.Fail{n}\n\
                  [ERROR] Tests run: 1, Failures: 1, Errors: 0, Skipped: 0, Time elapsed: 0.0{n}1 s <<< FAILURE! -- in x.Fail{n}\n\
                  [ERROR] x.Fail{n}.bar -- Time elapsed: 0.0{n}0 s <<< FAILURE!\n\
                  org.opentest4j.AssertionFailedError: boom{n}\n\
                  \tat x.Fail{n}.bar(Fail{n}.java:25)\n\
-                 \n",
-                n = n
-            ));
+                 \n");
         }
         i.push_str("[INFO] BUILD FAILURE\n");
 
@@ -1643,37 +1591,28 @@ mod tests {
         // First 3 blocks emitted with their close lines.
         for n in 1..=3 {
             assert!(
-                o.contains(&format!("Running x.Fail{}", n)),
-                "Fail{n} kept; got:\n{}",
-                o,
-                n = n
+                o.contains(&format!("Running x.Fail{n}")),
+                "Fail{n} kept; got:\n{o}"
             );
             assert!(
-                o.contains(&format!("in x.Fail{}", n)),
-                "Fail{n} close line kept; got:\n{}",
-                o,
-                n = n
+                o.contains(&format!("in x.Fail{n}")),
+                "Fail{n} close line kept; got:\n{o}"
             );
         }
         // Blocks 4 and 5 dropped.
         for n in 4..=5 {
             assert!(
-                !o.contains(&format!("Running x.Fail{}", n)),
-                "Fail{n} dropped; got:\n{}",
-                o,
-                n = n
+                !o.contains(&format!("Running x.Fail{n}")),
+                "Fail{n} dropped; got:\n{o}"
             );
             assert!(
-                !o.contains(&format!("AssertionFailedError: boom{}", n)),
-                "Fail{n} exception dropped; got:\n{}",
-                o,
-                n = n
+                !o.contains(&format!("AssertionFailedError: boom{n}")),
+                "Fail{n} exception dropped; got:\n{o}"
             );
         }
         assert!(
             o.contains("… +2 more failing test classes"),
-            "tail emitted; got:\n{}",
-            o
+            "tail emitted; got:\n{o}"
         );
     }
 
@@ -1686,27 +1625,21 @@ mod tests {
              [INFO] -----< x >-----\n",
         );
         for n in 1..=5 {
-            i.push_str(&format!(
-                "[INFO] Running x.Fail{n}\n\
+            let _ = write!(i, "[INFO] Running x.Fail{n}\n\
                  [ERROR] Tests run: 1, Failures: 1, Errors: 0, Skipped: 0, Time elapsed: 0.0{n}1 s <<< FAILURE! -- in x.Fail{n}\n\
-                 \n",
-                n = n
-            ));
+                 \n");
         }
         i.push_str("[INFO] BUILD FAILURE\n");
         let o = filter_surefire_with_cap(&i, 0);
         for n in 1..=5 {
             assert!(
-                !o.contains(&format!("Running x.Fail{}", n)),
-                "Fail{n} dropped under cap=0; got:\n{}",
-                o,
-                n = n
+                !o.contains(&format!("Running x.Fail{n}")),
+                "Fail{n} dropped under cap=0; got:\n{o}"
             );
         }
         assert!(
             o.contains("+5 more failing test classes"),
-            "tail counts all 5 under cap=0; got:\n{}",
-            o
+            "tail counts all 5 under cap=0; got:\n{o}"
         );
     }
 
@@ -1722,10 +1655,7 @@ mod tests {
              [ERROR] Failures:\n",
         );
         for n in 1..=5 {
-            i.push_str(&format!(
-                "[ERROR]   ClassA.test{n}:25 expected: <a> but was: <b{n}>\n",
-                n = n
-            ));
+            let _ = writeln!(i, "[ERROR]   ClassA.test{n}:25 expected: <a> but was: <b{n}>");
         }
         i.push_str(
             "[INFO]\n\
@@ -1737,34 +1667,27 @@ mod tests {
         // First 3 entries kept.
         for n in 1..=3 {
             assert!(
-                o.contains(&format!("ClassA.test{}:25", n)),
-                "entry {n} kept; got:\n{}",
-                o,
-                n = n
+                o.contains(&format!("ClassA.test{n}:25")),
+                "entry {n} kept; got:\n{o}"
             );
         }
         // Entries 4-5 dropped.
         for n in 4..=5 {
             assert!(
-                !o.contains(&format!("ClassA.test{}:25", n)),
-                "entry {n} dropped; got:\n{}",
-                o,
-                n = n
+                !o.contains(&format!("ClassA.test{n}:25")),
+                "entry {n} dropped; got:\n{o}"
             );
         }
         // Tail emitted before aggregate.
         let tail_idx = o
             .find("… +2 more failures")
-            .unwrap_or_else(|| panic!("tail must appear; got:\n{}", o));
+            .unwrap_or_else(|| panic!("tail must appear; got:\n{o}"));
         let agg_idx = o
             .find("[ERROR] Tests run: 100")
-            .unwrap_or_else(|| panic!("aggregate must appear; got:\n{}", o));
+            .unwrap_or_else(|| panic!("aggregate must appear; got:\n{o}"));
         assert!(
             tail_idx < agg_idx,
-            "tail must precede aggregate; tail@{} agg@{}; got:\n{}",
-            tail_idx,
-            agg_idx,
-            o
+            "tail must precede aggregate; tail@{tail_idx} agg@{agg_idx}; got:\n{o}"
         );
     }
 
@@ -1779,23 +1702,19 @@ mod tests {
         let o = filter_package(i);
         assert!(
             o.contains("Reactor Summary for multi-module-skeleton"),
-            "reactor summary header preserved; got:\n{}",
-            o
+            "reactor summary header preserved; got:\n{o}"
         );
         assert!(
             o.contains("[INFO] child-a ............................................ SUCCESS"),
-            "per-module SUCCESS row preserved; got:\n{}",
-            o
+            "per-module SUCCESS row preserved; got:\n{o}"
         );
         assert!(
             o.contains("[INFO] child-b ............................................ SUCCESS"),
-            "second per-module SUCCESS row preserved; got:\n{}",
-            o
+            "second per-module SUCCESS row preserved; got:\n{o}"
         );
         assert!(
             o.contains("BUILD SUCCESS"),
-            "footer preserved; got:\n{}",
-            o
+            "footer preserved; got:\n{o}"
         );
     }
 
@@ -1809,41 +1728,34 @@ mod tests {
         let o = filter_package(i);
         assert!(
             o.contains("Reactor Summary for multi-module-skeleton"),
-            "reactor summary header preserved; got:\n{}",
-            o
+            "reactor summary header preserved; got:\n{o}"
         );
         assert!(
             o.contains("child-a ............................................ SUCCESS"),
-            "successful module row preserved; got:\n{}",
-            o
+            "successful module row preserved; got:\n{o}"
         );
         assert!(
             o.contains("child-b ............................................ FAILURE"),
-            "failing module row preserved; got:\n{}",
-            o
+            "failing module row preserved; got:\n{o}"
         );
-        assert!(o.contains("BUILD FAILURE"), "footer preserved; got:\n{}", o);
+        assert!(o.contains("BUILD FAILURE"), "footer preserved; got:\n{o}");
         assert!(
             o.contains("[ERROR] Failed to execute goal"),
-            "goal terminator preserved; got:\n{}",
-            o
+            "goal terminator preserved; got:\n{o}"
         );
         assert!(
             o.contains("mvn <args> -rf :child-b"),
-            "resume hint preserved (actionable signal); got:\n{}",
-            o
+            "resume hint preserved (actionable signal); got:\n{o}"
         );
-        assert!(!o.contains("[Help 1]"), "help boilerplate stripped; got:\n{}", o);
+        assert!(!o.contains("[Help 1]"), "help boilerplate stripped; got:\n{o}");
         assert!(
             !o.contains("Re-run Maven"),
-            "re-run hint stripped; got:\n{}",
-            o
+            "re-run hint stripped; got:\n{o}"
         );
         let savings = 100.0 - (count_tokens(&o) as f64 / count_tokens(i) as f64 * 100.0);
         assert!(
             savings >= 30.0,
-            "reactor-fail slice savings >=30% (short fixture); got {:.1}%",
-            savings
+            "reactor-fail slice savings >=30% (short fixture); got {savings:.1}%"
         );
     }
 
@@ -1856,8 +1768,7 @@ mod tests {
         let savings = 100.0 - (count_tokens(&o) as f64 / count_tokens(i) as f64 * 100.0);
         assert!(
             savings >= 30.0,
-            "compile-error fixture is small; >=30% savings, got {:.1}%",
-            savings
+            "compile-error fixture is small; >=30% savings, got {savings:.1}%"
         );
     }
 
@@ -1873,8 +1784,7 @@ mod tests {
         assert!(o.contains("BUILD FAILURE"), "footer preserved");
         assert!(
             !o.contains("[Help 1]"),
-            "help boilerplate stripped in compile path; got:\n{}",
-            o
+            "help boilerplate stripped in compile path; got:\n{o}"
         );
     }
 
@@ -1887,7 +1797,7 @@ mod tests {
                  [INFO] BUILD SUCCESS\n";
         let o = filter_compile(i);
         let warns = o.matches("[WARNING]").count();
-        assert_eq!(warns, 2, "dedup by normalised message; got:\n{}", o);
+        assert_eq!(warns, 2, "dedup by normalised message; got:\n{o}");
     }
 
     // ── Package filter ───────────────────────────────────────────────────────
@@ -1899,8 +1809,7 @@ mod tests {
         let savings = 100.0 - (count_tokens(&o) as f64 / count_tokens(i) as f64 * 100.0);
         assert!(
             savings >= 50.0,
-            "install-slice savings >=50%, got {:.1}%",
-            savings
+            "install-slice savings >=50%, got {savings:.1}%"
         );
     }
 
@@ -1910,25 +1819,22 @@ mod tests {
         let o = filter_package(i);
         assert!(
             o.contains("Installing"),
-            "install line preserved; got:\n{}",
-            o
+            "install line preserved; got:\n{o}"
         );
         assert!(
             o.contains("Building jar:"),
-            "jar line preserved; got:\n{}",
-            o
+            "jar line preserved; got:\n{o}"
         );
         assert!(
             !o.contains("at org.junit."),
-            "framework frames stripped; got:\n{}",
-            o
+            "framework frames stripped; got:\n{o}"
         );
     }
 
     // ── Token-savings (FULL gzipped fixtures) ───────────────────────────────
 
     #[test]
-    #[ignore]
+    #[ignore = "integration test requires Maven"]
     fn print_savings_summary() {
         let pf = gunzip(include_bytes!("../../../tests/fixtures/mvn_test_pass_full_raw.txt.gz"));
         let pf_out = filter_surefire(&pf);
@@ -1936,8 +1842,7 @@ mod tests {
         let pf_out_tok = count_tokens(&pf_out);
         let pf_s = 100.0 - (pf_out_tok as f64 / pf_in_tok as f64 * 100.0);
         println!(
-            "mvn_test_pass_full: {} -> {} tokens ({:.1}% savings)",
-            pf_in_tok, pf_out_tok, pf_s
+            "mvn_test_pass_full: {pf_in_tok} -> {pf_out_tok} tokens ({pf_s:.1}% savings)"
         );
 
         let inst = gunzip(include_bytes!("../../../tests/fixtures/mvn_install_full_raw.txt.gz"));
@@ -1946,8 +1851,7 @@ mod tests {
         let inst_out_tok = count_tokens(&inst_out);
         let inst_s = 100.0 - (inst_out_tok as f64 / inst_in_tok as f64 * 100.0);
         println!(
-            "mvn_install_full:   {} -> {} tokens ({:.1}% savings)",
-            inst_in_tok, inst_out_tok, inst_s
+            "mvn_install_full:   {inst_in_tok} -> {inst_out_tok} tokens ({inst_s:.1}% savings)"
         );
     }
 
@@ -2019,62 +1923,51 @@ mod tests {
         // Kept: failure signal.
         assert!(
             o.contains("Tests run: 1, Failures: 1, Errors: 0, Skipped: 0"),
-            "close-line preserved; got:\n{}",
-            o
+            "close-line preserved; got:\n{o}"
         );
         assert!(
             o.contains("AssertionFailedError"),
-            "exception class preserved; got:\n{}",
-            o
+            "exception class preserved; got:\n{o}"
         );
         assert!(
             o.contains("at x.FailTest.this_will_fail"),
-            "user-code frame preserved; got:\n{}",
-            o
+            "user-code frame preserved; got:\n{o}"
         );
         assert!(
             o.contains("[ERROR] Failures:"),
-            "failure summary header preserved; got:\n{}",
-            o
+            "failure summary header preserved; got:\n{o}"
         );
         assert!(
             o.contains("[ERROR] Tests run: 6, Failures: 1, Errors: 0, Skipped: 0"),
-            "aggregate preserved; got:\n{}",
-            o
+            "aggregate preserved; got:\n{o}"
         );
         assert!(
             o.contains("[ERROR] Failed to execute goal"),
-            "goal terminator preserved; got:\n{}",
-            o
+            "goal terminator preserved; got:\n{o}"
         );
 
         // Dropped: framework frames.
         assert!(
             !o.contains("at org.junit."),
-            "junit frame stripped; got:\n{}",
-            o
+            "junit frame stripped; got:\n{o}"
         );
         assert!(
             !o.contains("at java.base/"),
-            "java.base frame stripped; got:\n{}",
-            o
+            "java.base frame stripped; got:\n{o}"
         );
 
         // Dropped: help boilerplate.
         assert!(
             !o.contains("To see the full stack trace"),
-            "help boilerplate stripped; got:\n{}",
-            o
+            "help boilerplate stripped; got:\n{o}"
         );
         assert!(
             !o.contains("[Help 1] http"),
-            "help link stripped; got:\n{}",
-            o
+            "help link stripped; got:\n{o}"
         );
         assert!(
             !o.contains("See /tmp/") && !o.contains("See dump files"),
-            "log-pointer lines stripped; got:\n{}",
-            o
+            "log-pointer lines stripped; got:\n{o}"
         );
     }
 
@@ -2102,11 +1995,7 @@ mod tests {
         let o = filter_quiet(i);
         assert!(
             o.contains("Some unexpected error output"),
-            "unclassified ERROR line preserved; got:\n{}",
-            o
+            "unclassified ERROR line preserved; got:\n{o}"
         );
     }
 }
-
-
-

@@ -8,9 +8,9 @@ use crate::core::tracking;
 
 pub fn print_with_hint(filtered: &str, raw: &str, tee_label: &str, exit_code: i32) {
     if let Some(hint) = crate::core::tee::tee_and_hint(raw, tee_label, exit_code) {
-        println!("{}\n{}", filtered, hint);
+        println!("{filtered}\n{hint}");
     } else {
-        println!("{}", filtered);
+        println!("{filtered}");
     }
 }
 
@@ -89,7 +89,7 @@ where
         StdinMode::Null
     };
     let result = stream::run_streaming(&mut cmd, stdin_mode, FilterMode::CaptureOnly)
-        .with_context(|| format!("Failed to run {}", tool_name))?;
+        .with_context(|| format!("Failed to run {tool_name}"))?;
 
     let exit_code = result.exit_code;
     let raw = &result.raw;
@@ -102,7 +102,7 @@ where
         if !result.raw_stderr.trim().is_empty() {
             eprint!("{}", result.raw_stderr);
         }
-        timer.track(cmd_label, &format!("rtk {}", cmd_label), raw, raw);
+        timer.track(cmd_label, &format!("rtk {cmd_label}"), raw, raw);
         return Ok(exit_code);
     }
 
@@ -116,9 +116,9 @@ where
     if let Some(label) = opts.tee_label {
         print_with_hint(&filtered, raw, label, exit_code);
     } else if opts.no_trailing_newline {
-        print!("{}", filtered);
+        print!("{filtered}");
     } else {
-        println!("{}", filtered);
+        println!("{filtered}");
     }
 
     let raw_for_tracking = if opts.filter_stdout_only {
@@ -128,7 +128,7 @@ where
     };
     timer.track(
         cmd_label,
-        &format!("rtk {}", cmd_label),
+        &format!("rtk {cmd_label}"),
         raw_for_tracking,
         &filtered,
     );
@@ -143,7 +143,7 @@ pub fn run(
     opts: RunOptions<'_>,
 ) -> Result<i32> {
     let timer = tracking::TimedExecution::start();
-    let cmd_label = format!("{} {}", tool_name, args_display);
+    let cmd_label = format!("{tool_name} {args_display}");
 
     match mode {
         RunMode::Filtered(filter_fn) => run_captured_filter(
@@ -165,19 +165,19 @@ pub fn run(
         RunMode::Streamed(filter) => {
             let result =
                 stream::run_streaming(&mut cmd, StdinMode::Null, FilterMode::Streaming(filter))
-                    .with_context(|| format!("Failed to run {}", tool_name))?;
+                    .with_context(|| format!("Failed to run {tool_name}"))?;
 
             if let Some(label) = opts.tee_label {
                 if let Some(hint) =
                     crate::core::tee::tee_and_hint(&result.raw, label, result.exit_code)
                 {
-                    println!("{}", hint);
+                    println!("{hint}");
                 }
             }
 
             timer.track(
                 &cmd_label,
-                &format!("rtk {}", cmd_label),
+                &format!("rtk {cmd_label}"),
                 &result.raw,
                 &result.filtered,
             );
@@ -186,9 +186,9 @@ pub fn run(
         RunMode::Passthrough => {
             let result =
                 stream::run_streaming(&mut cmd, StdinMode::Inherit, FilterMode::Passthrough)
-                    .with_context(|| format!("Failed to run {}", tool_name))?;
+                    .with_context(|| format!("Failed to run {tool_name}"))?;
 
-            timer.track_passthrough(&cmd_label, &format!("rtk {} (passthrough)", cmd_label));
+            timer.track_passthrough(&cmd_label, &format!("rtk {cmd_label} (passthrough)"));
             Ok(result.exit_code)
         }
     }
@@ -234,7 +234,7 @@ where
 
 pub fn run_passthrough(tool: &str, args: &[std::ffi::OsString], verbose: u8) -> Result<i32> {
     if verbose > 0 {
-        eprintln!("{} passthrough: {:?}", tool, args);
+        eprintln!("{tool} passthrough: {args:?}");
     }
     let mut cmd = crate::core::utils::resolved_command(tool);
     cmd.args(args);

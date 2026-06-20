@@ -194,7 +194,7 @@ fn get_or_create_salt() -> String {
 }
 
 fn random_salt() -> String {
-    let mut buf = [0u8; 32];
+    let mut buf = [0_u8; 32];
     if getrandom::fill(&mut buf).is_err() {
         let fallback = format!("{:?}:{}", std::time::SystemTime::now(), std::process::id());
         let mut hasher = Sha256::new();
@@ -265,7 +265,7 @@ fn get_enriched_stats(tracker: &tracking::Tracker) -> EnrichedStats {
         .top_passthrough(5)
         .unwrap_or_default()
         .into_iter()
-        .map(|(cmd, count)| format!("{}:{}", cmd, count))
+        .map(|(cmd, count)| format!("{cmd}:{count}"))
         .collect();
 
     let parse_failures_24h = tracker.parse_failures_since(since_24h).unwrap_or(0);
@@ -274,7 +274,7 @@ fn get_enriched_stats(tracker: &tracking::Tracker) -> EnrichedStats {
         .low_savings_commands(5)
         .unwrap_or_default()
         .into_iter()
-        .map(|(cmd, pct)| format!("{}:{:.0}%", cmd, pct))
+        .map(|(cmd, pct)| format!("{cmd}:{pct:.0}%"))
         .collect();
 
     let avg_savings_per_command = tracker.avg_savings_per_command().unwrap_or(0.0);
@@ -336,16 +336,12 @@ fn build_meta_usage(tracker: &tracking::Tracker) -> serde_json::Value {
 
 /// Check if user has a config.toml file.
 fn detect_has_config() -> bool {
-    dirs::config_dir()
-        .map(|d| d.join("rtk/config.toml").exists())
-        .unwrap_or(false)
+    dirs::config_dir().is_some_and(|d| d.join("rtk/config.toml").exists())
 }
 
-/// Count commands in exclude_commands config.
+/// Count commands in `exclude_commands` config.
 fn count_exclude_commands() -> usize {
-    crate::core::config::Config::load()
-        .map(|c| c.hooks.exclude_commands.len())
-        .unwrap_or(0)
+    crate::core::config::Config::load().map_or(0, |c| c.hooks.exclude_commands.len())
 }
 
 /// Detect which AI agent hook is installed.
@@ -393,7 +389,7 @@ fn count_custom_toml_filters() -> usize {
     if let Ok(cwd) = std::env::current_dir() {
         if let Ok(entries) = std::fs::read_dir(cwd.join(".rtk/filters")) {
             count += entries
-                .filter_map(|e| e.ok())
+                .filter_map(std::result::Result::ok)
                 .filter(|e| e.path().extension().is_some_and(|ext| ext == "toml"))
                 .count();
         }
@@ -403,7 +399,7 @@ fn count_custom_toml_filters() -> usize {
     if let Some(config_dir) = dirs::config_dir() {
         if let Ok(entries) = std::fs::read_dir(config_dir.join("rtk/filters")) {
             count += entries
-                .filter_map(|e| e.ok())
+                .filter_map(std::result::Result::ok)
                 .filter(|e| e.path().extension().is_some_and(|ext| ext == "toml"))
                 .count();
         }
@@ -545,8 +541,7 @@ mod tests {
         let method = detect_install_method();
         assert!(
             ["homebrew", "cargo", "script", "nix", "other", "unknown"].contains(&method),
-            "Unexpected install method: {}",
-            method
+            "Unexpected install method: {method}"
         );
     }
 
@@ -592,8 +587,7 @@ mod tests {
         assert!(
             ["claude", "gemini", "codex", "cursor", "copilot", "none", "unknown"]
                 .contains(&ht.as_str()),
-            "Unexpected hook type: {}",
-            ht
+            "Unexpected hook type: {ht}"
         );
     }
 
@@ -601,6 +595,6 @@ mod tests {
     fn test_count_custom_toml_filters() {
         // Should not panic even if directories don't exist
         let count = count_custom_toml_filters();
-        assert!(count < 10000); // sanity check
+        assert!(count < 10_000); // sanity check
     }
 }

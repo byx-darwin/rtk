@@ -5,6 +5,8 @@ use crate::core::truncate::CAP_WARNINGS;
 use crate::core::utils::{resolved_command, tool_exists, truncate};
 use anyhow::Result;
 
+use std::fmt::Write;
+
 const MAX_XFAIL: usize = CAP_WARNINGS;
 const MAX_PYTEST_FAILURES: usize = CAP_WARNINGS;
 
@@ -187,19 +189,19 @@ fn build_pytest_summary(
     let extras_present = skipped > 0 || xfailed > 0 || xpassed > 0 || !xfail_lines.is_empty();
 
     if failed == 0 && passed > 0 && !extras_present {
-        return format!("Pytest: {} passed", passed);
+        return format!("Pytest: {passed} passed");
     }
 
     let mut result = String::new();
-    result.push_str(&format!("Pytest: {} passed, {} failed", passed, failed));
+    let _ = write!(result, "Pytest: {passed} passed, {failed} failed");
     if skipped > 0 {
-        result.push_str(&format!(", {} skipped", skipped));
+        let _ = write!(result, ", {skipped} skipped");
     }
     if xfailed > 0 {
-        result.push_str(&format!(", {} xfailed", xfailed));
+        let _ = write!(result, ", {xfailed} xfailed");
     }
     if xpassed > 0 {
-        result.push_str(&format!(", {} xpassed", xpassed));
+        let _ = write!(result, ", {xpassed} xpassed");
     }
     result.push('\n');
 
@@ -208,13 +210,13 @@ fn build_pytest_summary(
     if !xfail_lines.is_empty() {
         result.push_str("\nExpected-failure outcomes:\n");
         for line in xfail_lines.iter().take(MAX_XFAIL) {
-            result.push_str(&format!("  {}\n", truncate(line, 120)));
+            let _ = writeln!(result, "  {}", truncate(line, 120));
         }
         if xfail_lines.len() > MAX_XFAIL {
-            result.push_str(&format!("  … +{} more\n", xfail_lines.len() - MAX_XFAIL));
+            let _ = writeln!(result, "  … +{} more", xfail_lines.len() - MAX_XFAIL);
             let all_xfail = xfail_lines.join("\n");
             if let Some(hint) = crate::core::tee::force_tee_tail_hint(&all_xfail, "pytest-xfail", MAX_XFAIL + 1) {
-                result.push_str(&format!("  {}\n", hint));
+                let _ = writeln!(result, "  {hint}");
             }
         }
     }
@@ -235,16 +237,16 @@ fn build_pytest_summary(
             if first_line.starts_with("___") {
                 // Extract test name between ___
                 let test_name = first_line.trim_matches('_').trim();
-                result.push_str(&format!("{}. [FAIL] {}\n", i + 1, test_name));
+                let _ = writeln!(result, "{}. [FAIL] {}", i + 1, test_name);
             } else if first_line.starts_with("FAILED") {
                 // Summary format: "FAILED tests/test_foo.py::test_bar - AssertionError"
                 let parts: Vec<&str> = first_line.split(" - ").collect();
                 if let Some(test_path) = parts.first() {
                     let test_name = test_path.trim_start_matches("FAILED ");
-                    result.push_str(&format!("{}. [FAIL] {}\n", i + 1, test_name));
+                    let _ = writeln!(result, "{}. [FAIL] {}", i + 1, test_name);
                 }
                 if parts.len() > 1 {
-                    result.push_str(&format!("     {}\n", truncate(parts[1], 100)));
+                    let _ = writeln!(result, "     {}", truncate(parts[1], 100));
                 }
                 continue;
             }
@@ -261,7 +263,7 @@ fn build_pytest_summary(
                 || line.contains(".py:");
 
             if is_relevant && relevant_lines < 3 {
-                result.push_str(&format!("     {}\n", truncate(line, 100)));
+                let _ = writeln!(result, "     {}", truncate(line, 100));
                 relevant_lines += 1;
             }
         }
@@ -272,13 +274,11 @@ fn build_pytest_summary(
     }
 
     if failures.len() > MAX_PYTEST_FAILURES {
-        result.push_str(&format!(
-            "\n… +{} more failures\n",
-            failures.len() - MAX_PYTEST_FAILURES
-        ));
+        let _ = write!(result, "\n… +{} more failures\n",
+            failures.len() - MAX_PYTEST_FAILURES);
         let all_failures = failures.join("\n\n");
         if let Some(hint) = crate::core::tee::force_tee_hint(&all_failures, "pytest-failures") {
-            result.push_str(&format!("  {}\n", hint));
+            let _ = writeln!(result, "  {hint}");
         }
     }
 
@@ -322,13 +322,13 @@ mod tests {
 
     #[test]
     fn test_filter_pytest_all_pass() {
-        let output = r#"=== test session starts ===
+        let output = r"=== test session starts ===
 platform darwin -- Python 3.11.0
 collected 5 items
 
 tests/test_foo.py .....                                            [100%]
 
-=== 5 passed in 0.50s ==="#;
+=== 5 passed in 0.50s ===";
 
         let result = filter_pytest_output(output);
         assert!(result.contains("Pytest"));
@@ -337,7 +337,7 @@ tests/test_foo.py .....                                            [100%]
 
     #[test]
     fn test_filter_pytest_with_failures() {
-        let output = r#"=== test session starts ===
+        let output = r"=== test session starts ===
 collected 5 items
 
 tests/test_foo.py ..F..                                            [100%]
@@ -353,7 +353,7 @@ tests/test_foo.py:10: AssertionError
 
 === short test summary info ===
 FAILED tests/test_foo.py::test_something - assert False
-=== 4 passed, 1 failed in 0.50s ==="#;
+=== 4 passed, 1 failed in 0.50s ===";
 
         let result = filter_pytest_output(output);
         assert!(result.contains("4 passed, 1 failed"));
@@ -363,7 +363,7 @@ FAILED tests/test_foo.py::test_something - assert False
 
     #[test]
     fn test_filter_pytest_multiple_failures() {
-        let output = r#"=== test session starts ===
+        let output = r"=== test session starts ===
 collected 3 items
 
 tests/test_foo.py FFF                                              [100%]
@@ -379,7 +379,7 @@ E   ValueError: invalid value
 FAILED tests/test_foo.py::test_one - AssertionError: expected 5
 FAILED tests/test_foo.py::test_two - ValueError: invalid value
 FAILED tests/test_foo.py::test_three - KeyError
-=== 3 failed in 0.20s ==="#;
+=== 3 failed in 0.20s ===";
 
         let result = filter_pytest_output(output);
         assert!(result.contains("3 failed"));
@@ -390,10 +390,10 @@ FAILED tests/test_foo.py::test_three - KeyError
 
     #[test]
     fn test_filter_pytest_no_tests() {
-        let output = r#"=== test session starts ===
+        let output = r"=== test session starts ===
 collected 0 items
 
-=== no tests ran in 0.00s ==="#;
+=== no tests ran in 0.00s ===";
 
         let result = filter_pytest_output(output);
         assert!(result.contains("No tests collected"));
@@ -426,9 +426,7 @@ collected 0 items
         }
         lines.push_str("\n\n=== short test summary info ===\n");
         for i in 0..15 {
-            lines.push_str(&format!(
-                "XFAIL test_x.py::test_case_{i} - known issue #{i}\n"
-            ));
+            let _ = writeln!(lines, "XFAIL test_x.py::test_case_{i} - known issue #{i}");
         }
         lines.push_str("=== 0 passed, 15 xfailed in 0.05s ===\n");
 
@@ -450,7 +448,7 @@ collected 0 items
 
     #[test]
     fn test_filter_pytest_xfail_xpass() {
-        let output = r#"=== test session starts ===
+        let output = r"=== test session starts ===
 collected 5 items
 
 test_math.py ..xxX                                                 [100%]
@@ -459,7 +457,7 @@ test_math.py ..xxX                                                 [100%]
 XFAIL test_math.py::test_division_by_zero - known bug in division
 XFAIL test_math.py::test_float_precision - float precision issue — bug #42
 XPASS test_math.py::test_unexpected_pass - this should fail but currently passes
-=== 2 passed, 2 xfailed, 1 xpassed in 0.05s ==="#;
+=== 2 passed, 2 xfailed, 1 xpassed in 0.05s ===";
 
         let result = filter_pytest_output(output);
         assert!(result.contains("xfailed"), "got: {result}");
@@ -473,7 +471,7 @@ XPASS test_math.py::test_unexpected_pass - this should fail but currently passes
     fn test_filter_pytest_quiet_mode_failures() {
         // In -q mode, the final summary line has NO === wrapper
         // This was causing "No tests collected" to be reported incorrectly
-        let output = r#"=== test session starts ===
+        let output = r"=== test session starts ===
 platform linux -- Python 3.12.11, pytest-8.1.0
 collected 1705 items
 
@@ -486,34 +484,31 @@ E   AssertionError: expected True
 
 === short test summary info ===
 FAILED tests/test_foo.py::test_something - AssertionError
-5 failed, 1698 passed, 2 skipped in 108.89s"#;
+5 failed, 1698 passed, 2 skipped in 108.89s";
 
         let result = filter_pytest_output(output);
         assert!(
             !result.contains("No tests collected"),
-            "Should not report 'No tests collected' when tests ran. Got: {}",
-            result
+            "Should not report 'No tests collected' when tests ran. Got: {result}"
         );
         assert!(
             result.contains("1698") || result.contains("5 failed"),
-            "Should show actual test counts. Got: {}",
-            result
+            "Should show actual test counts. Got: {result}"
         );
     }
 
     #[test]
     fn test_filter_pytest_only_skipped() {
         // If only skipped tests, should NOT say "No tests collected"
-        let output = r#"=== test session starts ===
+        let output = r"=== test session starts ===
 collected 3 items
 
-=== 3 skipped in 0.10s ==="#;
+=== 3 skipped in 0.10s ===";
 
         let result = filter_pytest_output(output);
         assert!(
             !result.contains("No tests collected"),
-            "Should not say 'No tests collected' when tests were skipped. Got: {}",
-            result
+            "Should not say 'No tests collected' when tests were skipped. Got: {result}"
         );
     }
 }

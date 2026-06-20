@@ -26,6 +26,7 @@ pub struct InstallHints {
 }
 
 /// Check if the `rtk` binary is on PATH.
+#[must_use]
 pub fn is_rtk_installed() -> RtkInstallStatus {
     match which::which("rtk") {
         Ok(path) => RtkInstallStatus::Installed { path },
@@ -42,6 +43,10 @@ pub fn is_rtk_installed() -> RtkInstallStatus {
 /// Require the `rtk` binary to be on PATH.
 ///
 /// Returns the binary path when installed, or [`InstallHints`] when not.
+///
+/// # Errors
+///
+/// Returns an `InstallHints` error if the rtk binary cannot be found or is not executable.
 pub fn require_rtk_installed() -> Result<PathBuf, InstallHints> {
     match is_rtk_installed() {
         RtkInstallStatus::Installed { path } => Ok(path),

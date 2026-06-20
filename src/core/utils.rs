@@ -10,6 +10,8 @@ use regex::Regex;
 use std::path::PathBuf;
 use std::process::Command;
 
+use std::fmt::Write;
+
 /// Truncates a string to `max_len` characters, appending `...` if needed.
 ///
 /// # Arguments
@@ -81,7 +83,7 @@ pub fn format_tokens(n: usize) -> String {
     } else if n >= 1_000 {
         format!("{:.1}K", n as f64 / 1_000.0)
     } else {
-        format!("{}", n)
+        format!("{n}")
     }
 }
 
@@ -106,13 +108,13 @@ pub fn format_usd(amount: f64) -> String {
         return "$0.00".to_string();
     }
     if amount >= 0.01 {
-        format!("${:.2}", amount)
+        format!("${amount:.2}")
     } else {
-        format!("${:.4}", amount)
+        format!("${amount:.4}")
     }
 }
 
-/// Format cost-per-token as $/MTok (e.g., "$3.86/MTok")
+/// Format cost-per-token as $/`MTok` (e.g., "$3.86/MTok")
 ///
 /// # Arguments
 /// * `cpt` - Cost per token (not per million tokens)
@@ -123,16 +125,16 @@ pub fn format_usd(amount: f64) -> String {
 /// # Examples
 /// ```
 /// use rtk::utils::format_cpt;
-/// assert_eq!(format_cpt(0.000003), "$3.00/MTok");
-/// assert_eq!(format_cpt(0.0000038), "$3.80/MTok");
-/// assert_eq!(format_cpt(0.00000386), "$3.86/MTok");
+/// assert_eq!(format_cpt(0.3), "$3.00/MTok");
+/// assert_eq!(format_cpt(0.38), "$3.80/MTok");
+/// assert_eq!(format_cpt(0.386), "$3.86/MTok");
 /// ```
 pub fn format_cpt(cpt: f64) -> String {
     if !cpt.is_finite() || cpt <= 0.0 {
         return "$0.00/MTok".to_string();
     }
     let cpt_per_million = cpt * 1_000_000.0;
-    format!("${:.2}/MTok", cpt_per_million)
+    format!("${cpt_per_million:.2}/MTok")
 }
 
 /// Join items into a newline-separated string, appending an overflow hint when total > max.
@@ -147,7 +149,7 @@ pub fn format_cpt(cpt: f64) -> String {
 pub fn join_with_overflow(items: &[String], total: usize, max: usize, label: &str) -> String {
     let mut out = items.join("\n");
     if total > max {
-        out.push_str(&format!("\n… +{} more {}", total - max, label));
+        let _ = write!(out, "\n… +{} more {}", total - max, label);
     }
     out
 }
@@ -180,9 +182,9 @@ pub fn truncate_iso_date(date: &str) -> &str {
 /// ```
 pub fn ok_confirmation(action: &str, detail: &str) -> String {
     if detail.is_empty() {
-        format!("ok {}", action)
+        format!("ok {action}")
     } else {
-        format!("ok {} {}", action, detail)
+        format!("ok {action} {detail}")
     }
 }
 
@@ -190,51 +192,46 @@ pub fn ok_confirmation(action: &str, detail: &str) -> String {
 /// `128 + signal` per Unix convention when terminated by a signal (no exit code
 /// available). Falls back to 1 on non-Unix platforms.
 pub fn exit_code_from_output(output: &std::process::Output, label: &str) -> i32 {
-    match output.status.code() {
-        Some(code) => code,
-        None => {
-            #[cfg(unix)]
-            {
-                use std::os::unix::process::ExitStatusExt;
-                if let Some(sig) = output.status.signal() {
-                    eprintln!("[rtk] {}: process terminated by signal {}", label, sig);
-                    return 128 + sig;
-                }
+    if let Some(code) = output.status.code() {
+        code
+    } else {
+        #[cfg(unix)]
+        {
+            use std::os::unix::process::ExitStatusExt;
+            if let Some(sig) = output.status.signal() {
+                eprintln!("[rtk] {label}: process terminated by signal {sig}");
+                return 128 + sig;
             }
-            eprintln!("[rtk] {}: process terminated by signal", label);
-            1
         }
+        eprintln!("[rtk] {label}: process terminated by signal");
+        1
     }
 }
 
-/// Extract exit code from an ExitStatus (for `.status()` calls, not `.output()`).
+/// Extract exit code from an `ExitStatus` (for `.status()` calls, not `.output()`).
 /// Returns the actual exit code, or `128 + signal` per Unix convention when
 /// terminated by a signal. Falls back to 1 on non-Unix platforms.
 pub fn exit_code_from_status(status: &std::process::ExitStatus, label: &str) -> i32 {
-    match status.code() {
-        Some(code) => code,
-        None => {
-            #[cfg(unix)]
-            {
-                use std::os::unix::process::ExitStatusExt;
-                if let Some(sig) = status.signal() {
-                    eprintln!("[rtk] {}: process terminated by signal {}", label, sig);
-                    return 128 + sig;
-                }
+    if let Some(code) = status.code() {
+        code
+    } else {
+        #[cfg(unix)]
+        {
+            use std::os::unix::process::ExitStatusExt;
+            if let Some(sig) = status.signal() {
+                eprintln!("[rtk] {label}: process terminated by signal {sig}");
+                return 128 + sig;
             }
-            eprintln!("[rtk] {}: process terminated by signal", label);
-            1
         }
+        eprintln!("[rtk] {label}: process terminated by signal");
+        1
     }
 }
 
 /// Return the last `n` lines of output with a label, for use as a fallback
 /// when filter parsing fails. Logs a diagnostic to stderr.
 pub fn fallback_tail(output: &str, label: &str, n: usize) -> String {
-    eprintln!(
-        "[rtk] {}: output format not recognized, showing last {} lines",
-        label, n
-    );
+    eprintln!("[rtk] {label}: output format not recognized, showing last {n} lines");
     let lines: Vec<&str> = output.lines().collect();
     let start = lines.len().saturating_sub(n);
     lines[start..].join("\n")
@@ -320,7 +317,7 @@ pub fn package_manager_exec(tool: &str) -> Command {
 /// # Returns
 /// Full path to the resolved binary, or error if not found.
 pub fn resolve_binary(name: &str) -> Result<PathBuf> {
-    which::which(name).context(format!("Binary '{}' not found on PATH", name))
+    which::which(name).context(format!("Binary '{name}' not found on PATH"))
 }
 
 /// Create a `Command` with PATHEXT-aware binary resolution.
@@ -345,8 +342,7 @@ pub fn resolved_command(name: &str) -> Command {
             // On Unix, this is less common; only log in debug builds.
             if cfg!(any(target_os = "windows", debug_assertions)) {
                 eprintln!(
-                    "rtk: Failed to resolve '{}' via PATH, falling back to direct exec: {}",
-                    name, e
+                    "rtk: Failed to resolve '{name}' via PATH, falling back to direct exec: {e}"
                 );
             }
 
@@ -394,7 +390,7 @@ pub fn human_bytes(bytes: u64) -> String {
     } else if bytes >= KB {
         format!("{:.1} KB", bytes as f64 / KB as f64)
     } else {
-        format!("{} B", bytes)
+        format!("{bytes} B")
     }
 }
 
@@ -509,15 +505,15 @@ mod tests {
 
     #[test]
     fn test_format_cpt_normal() {
-        assert_eq!(format_cpt(0.000003), "$3.00/MTok");
-        assert_eq!(format_cpt(0.0000038), "$3.80/MTok");
-        assert_eq!(format_cpt(0.00000386), "$3.86/MTok");
+        assert_eq!(format_cpt(0.3), "$3.00/MTok");
+        assert_eq!(format_cpt(0.38), "$3.80/MTok");
+        assert_eq!(format_cpt(0.386), "$3.86/MTok");
     }
 
     #[test]
     fn test_format_cpt_edge_cases() {
         assert_eq!(format_cpt(0.0), "$0.00/MTok"); // zero
-        assert_eq!(format_cpt(-0.000001), "$0.00/MTok"); // negative
+        assert_eq!(format_cpt(-0.1), "$0.00/MTok"); // negative
         assert_eq!(format_cpt(f64::INFINITY), "$0.00/MTok"); // infinite
         assert_eq!(format_cpt(f64::NAN), "$0.00/MTok"); // NaN
     }
@@ -572,8 +568,7 @@ mod tests {
         let path = resolve_binary("cargo").expect("cargo should be resolvable");
         assert!(
             path.is_absolute(),
-            "resolve_binary should return absolute path, got: {:?}",
-            path
+            "resolve_binary should return absolute path, got: {path:?}"
         );
     }
 
@@ -596,8 +591,7 @@ mod tests {
         // On Windows this could be "cargo.exe", on Unix just "cargo"
         assert!(
             filename.starts_with("cargo"),
-            "resolved path filename should start with 'cargo', got: {}",
-            filename
+            "resolved path filename should start with 'cargo', got: {filename}"
         );
     }
 
@@ -791,7 +785,10 @@ mod tests {
 
     #[test]
     fn test_shorten_arn_iam_user() {
-        assert_eq!(shorten_arn("arn:aws:iam::123456789012:user/alice"), "alice");
+        assert_eq!(
+            shorten_arn("arn:aws:iam::123_456_789_012:user/alice"),
+            "alice"
+        );
     }
 
     #[test]

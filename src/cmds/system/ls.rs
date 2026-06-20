@@ -9,6 +9,8 @@ use lazy_static::lazy_static;
 use regex::Regex;
 use std::io::IsTerminal;
 
+use std::fmt::Write;
+
 lazy_static! {
     /// Matches the date+time portion in `ls -la` output, which serves as a
     /// stable anchor regardless of owner/group column width.
@@ -40,12 +42,12 @@ pub fn run(args: &[String], verbose: u8) -> Result<i32> {
     let flags: Vec<&str> = args
         .iter()
         .filter(|a| a.starts_with('-'))
-        .map(|s| s.as_str())
+        .map(std::string::String::as_str)
         .collect();
     let paths: Vec<&str> = args
         .iter()
         .filter(|a| !a.starts_with('-'))
-        .map(|s| s.as_str())
+        .map(std::string::String::as_str)
         .collect();
 
     let mut cmd = resolved_command("ls");
@@ -63,7 +65,7 @@ pub fn run(args: &[String], verbose: u8) -> Result<i32> {
                 .filter(|c| *c != 'l' && *c != 'a' && *c != 'h')
                 .collect();
             if !extra.is_empty() {
-                cmd.arg(format!("-{}", extra));
+                cmd.arg(format!("-{extra}"));
             }
         }
     }
@@ -85,7 +87,7 @@ pub fn run(args: &[String], verbose: u8) -> Result<i32> {
     runner::run_filtered(
         cmd,
         "ls",
-        &format!("-la {}", target_display),
+        &format!("-la {target_display}"),
         |raw| {
             let (entries, summary, parsed_count) = compact_ls(raw, show_all, show_long);
 
@@ -101,7 +103,7 @@ pub fn run(args: &[String], verbose: u8) -> Result<i32> {
             // Only show summary in interactive mode (not when piped)
             let is_tty = std::io::stdout().is_terminal();
             let filtered = if is_tty {
-                format!("{}{}", entries, summary)
+                format!("{entries}{summary}")
             } else {
                 entries
             };
@@ -133,7 +135,7 @@ fn human_size(bytes: u64) -> String {
     } else if bytes >= 1024 {
         format!("{:.1}K", bytes as f64 / 1024.0)
     } else {
-        format!("{}B", bytes)
+        format!("{bytes}B")
     }
 }
 
@@ -219,9 +221,9 @@ fn perms_to_octal(perms: &str) -> Option<String> {
     let special = perm_value(setuid, setgid, sticky);
 
     if special > 0 {
-        Some(format!("{}{}{}{}", special, owner, group, other))
+        Some(format!("{special}{owner}{group}{other}"))
     } else {
-        Some(format!("{}{}{}", owner, group, other))
+        Some(format!("{owner}{group}{other}"))
     }
 }
 
@@ -235,9 +237,9 @@ fn perms_to_octal(perms: &str) -> Option<String> {
 ///   755  name/        (dirs)
 ///   644  name  size   (files)
 ///
-/// Returns (entries, summary, parsed_count) so caller can suppress summary when piped.
-/// parsed_count tracks how many non-header lines were successfully parsed.
-/// If parsed_count == 0 but raw had content, caller should fall back to raw output.
+/// Returns (entries, summary, `parsed_count`) so caller can suppress summary when piped.
+/// `parsed_count` tracks how many non-header lines were successfully parsed.
+/// If `parsed_count` == 0 but raw had content, caller should fall back to raw output.
 fn compact_ls(raw: &str, show_all: bool, show_long: bool) -> (String, String, usize) {
     use std::collections::HashMap;
 
@@ -335,12 +337,12 @@ fn compact_ls(raw: &str, show_all: bool, show_long: bool) -> (String, String, us
         let ext_parts: Vec<String> = ext_counts
             .iter()
             .take(MAX_EXT_SUMMARY)
-            .map(|(ext, count)| format!("{} {}", count, ext))
+            .map(|(ext, count)| format!("{count} {ext}"))
             .collect();
         summary.push_str(" (");
         summary.push_str(&ext_parts.join(", "));
         if ext_counts.len() > MAX_EXT_SUMMARY {
-            summary.push_str(&format!(", +{} more", ext_counts.len() - MAX_EXT_SUMMARY));
+            let _ = write!(summary, ", +{} more", ext_counts.len() - MAX_EXT_SUMMARY);
         }
         summary.push(')');
     }
@@ -498,8 +500,7 @@ mod tests {
         let line_count = entries.lines().count();
         assert_eq!(
             line_count, 3,
-            "pipe should see exactly 3 lines (1 dir + 2 files), got {}",
-            line_count
+            "pipe should see exactly 3 lines (1 dir + 2 files), got {line_count}"
         );
     }
 

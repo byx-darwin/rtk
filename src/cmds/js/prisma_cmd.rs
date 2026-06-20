@@ -6,6 +6,8 @@ use crate::core::utils::{resolved_command, tool_exists};
 use anyhow::{Context, Result};
 use std::process::Command;
 
+use std::fmt::Write;
+
 #[derive(Debug, Clone)]
 pub enum PrismaCommand {
     Generate,
@@ -70,7 +72,7 @@ fn run_generate(args: &[String], verbose: u8) -> Result<i32> {
     }
 
     let filtered = filter_prisma_generate(&raw);
-    println!("{}", filtered);
+    println!("{filtered}");
     timer.track("prisma generate", "rtk prisma generate", &raw, &filtered);
 
     Ok(0)
@@ -105,7 +107,7 @@ fn run_migrate(subcommand: MigrateSubcommand, args: &[String], verbose: u8) -> R
     }
 
     if verbose > 0 {
-        eprintln!("Running: {}", cmd_name);
+        eprintln!("Running: {cmd_name}");
     }
 
     let result = exec_capture(&mut cmd).context("Failed to run prisma migrate")?;
@@ -119,7 +121,7 @@ fn run_migrate(subcommand: MigrateSubcommand, args: &[String], verbose: u8) -> R
         if !result.stderr.trim().is_empty() {
             eprint!("{}", result.stderr);
         }
-        timer.track(cmd_name, &format!("rtk {}", cmd_name), &raw, &raw);
+        timer.track(cmd_name, &format!("rtk {cmd_name}"), &raw, &raw);
         return Ok(result.exit_code);
     }
 
@@ -129,8 +131,8 @@ fn run_migrate(subcommand: MigrateSubcommand, args: &[String], verbose: u8) -> R
         MigrateSubcommand::Deploy => filter_migrate_deploy(&raw),
     };
 
-    println!("{}", filtered);
-    timer.track(cmd_name, &format!("rtk {}", cmd_name), &raw, &filtered);
+    println!("{filtered}");
+    timer.track(cmd_name, &format!("rtk {cmd_name}"), &raw, &filtered);
 
     Ok(0)
 }
@@ -165,7 +167,7 @@ fn run_db_push(args: &[String], verbose: u8) -> Result<i32> {
     }
 
     let filtered = filter_db_push(&raw);
-    println!("{}", filtered);
+    println!("{filtered}");
     timer.track("prisma db push", "rtk prisma db push", &raw, &filtered);
 
     Ok(0)
@@ -217,10 +219,7 @@ fn filter_prisma_generate(output: &str) -> String {
     result.push_str("Prisma Client generated\n");
 
     if models > 0 || enums > 0 || types > 0 {
-        result.push_str(&format!(
-            "  • {} models, {} enums, {} types\n",
-            models, enums, types
-        ));
+        let _ = writeln!(result, "  • {models} models, {enums} enums, {types} types");
     }
 
     if !output_path.is_empty() {
@@ -241,7 +240,7 @@ fn filter_migrate_dev(output: &str) -> String {
 
     for line in output.lines() {
         // Extract migration name
-        if line.contains("migration") && line.contains("_") {
+        if line.contains("migration") && line.contains('_') {
             if let Some(pos) = line.find("202") {
                 let end = line[pos..]
                     .find(|c: char| c.is_whitespace())
@@ -276,21 +275,21 @@ fn filter_migrate_dev(output: &str) -> String {
     let mut result = String::new();
 
     if !migration_name.is_empty() {
-        result.push_str(&format!("Migration: {}\n", migration_name));
+        let _ = writeln!(result, "Migration: {migration_name}");
     }
 
     result.push_str("Changes:\n");
     if tables_added > 0 {
-        result.push_str(&format!("  + {} table(s)\n", tables_added));
+        let _ = writeln!(result, "  + {tables_added} table(s)");
     }
     if tables_modified > 0 {
-        result.push_str(&format!("  ~ {} table(s) modified\n", tables_modified));
+        let _ = writeln!(result, "  ~ {tables_modified} table(s) modified");
     }
     if !relations.is_empty() {
-        result.push_str(&format!("  + {} relation(s)\n", relations.len()));
+        let _ = writeln!(result, "  + {} relation(s)", relations.len());
     }
     if !indexes.is_empty() {
-        result.push_str(&format!("  ~ {} index(es)\n", indexes.len()));
+        let _ = writeln!(result, "  ~ {} index(es)", indexes.len());
     }
 
     result.push('\n');
@@ -323,13 +322,10 @@ fn filter_migrate_status(output: &str) -> String {
     }
 
     let mut result = String::new();
-    result.push_str(&format!(
-        "Migrations: {} applied, {} pending\n",
-        applied_count, pending_count
-    ));
+    let _ = writeln!(result, "Migrations: {applied_count} applied, {pending_count} pending");
 
     if !latest_migration.is_empty() {
-        result.push_str(&format!("Latest: {}\n", latest_migration));
+        let _ = writeln!(result, "Latest: {latest_migration}");
     }
 
     result.trim().to_string()
@@ -352,11 +348,11 @@ fn filter_migrate_deploy(output: &str) -> String {
     let mut result = String::new();
 
     if errors.is_empty() {
-        result.push_str(&format!("{} migration(s) deployed\n", deployed));
+        let _ = writeln!(result, "{deployed} migration(s) deployed");
     } else {
         result.push_str("[FAIL] Deployment failed:\n");
         for err in errors.iter().take(5) {
-            result.push_str(&format!("  {}\n", err));
+            let _ = writeln!(result, "  {err}");
         }
     }
 
@@ -385,10 +381,7 @@ fn filter_db_push(output: &str) -> String {
     result.push_str("Schema pushed to database\n");
 
     if tables_added > 0 || columns_modified > 0 || dropped > 0 {
-        result.push_str(&format!(
-            "  + {} tables, ~ {} columns, - {} dropped\n",
-            tables_added, columns_modified, dropped
-        ));
+        let _ = writeln!(result, "  + {tables_added} tables, ~ {columns_modified} columns, - {dropped} dropped");
     }
 
     result.trim().to_string()
@@ -440,7 +433,7 @@ mod tests {
 
     #[test]
     fn test_filter_generate() {
-        let output = r#"
+        let output = r"
 Prisma schema loaded from prisma/schema.prisma
 
 ✔ Generated Prisma Client (v5.7.0) to ./node_modules/@prisma/client in 234ms
@@ -450,7 +443,7 @@ Start by importing your Prisma Client:
 import { PrismaClient } from '@prisma/client'
 
 42 models, 18 enums, 890 types generated
-"#;
+";
         let result = filter_prisma_generate(output);
         assert!(result.contains("Prisma Client generated"));
         // Parser may not extract exact counts from this format, just check it doesn't crash

@@ -9,6 +9,9 @@ use crate::ruff_cmd;
 use anyhow::{Context, Result};
 use std::path::Path;
 
+use std::fmt::Write as FmtWrite;
+
+
 /// Detect formatter from project files or explicit argument
 fn detect_formatter(args: &[String]) -> String {
     detect_formatter_in_dir(args, Path::new("."))
@@ -61,14 +64,10 @@ pub fn run(args: &[String], verbose: u8) -> Result<i32> {
     let formatter = detect_formatter(args);
 
     // Determine start index for actual arguments
-    let start_idx = if !args.is_empty() && args[0] == formatter {
-        1 // Skip formatter name if it was explicitly provided
-    } else {
-        0 // Use all args if formatter was auto-detected
-    };
+    let start_idx = usize::from(!args.is_empty() && args[0] == formatter);
 
     if verbose > 0 {
-        eprintln!("Detected formatter: {}", formatter);
+        eprintln!("Detected formatter: {formatter}");
         eprintln!("Arguments: {}", args[start_idx..].join(" "));
     }
 
@@ -110,8 +109,7 @@ pub fn run(args: &[String], verbose: u8) -> Result<i32> {
     }
 
     let result = exec_capture(&mut cmd).context(format!(
-        "Failed to run {}. Is it installed? Try: pip install {} (or npm/pnpm for JS formatters)",
-        formatter, formatter
+        "Failed to run {formatter}. Is it installed? Try: pip install {formatter} (or npm/pnpm for JS formatters)"
     ))?;
 
     let raw = format!("{}\n{}", result.stdout, result.stderr);
@@ -124,7 +122,7 @@ pub fn run(args: &[String], verbose: u8) -> Result<i32> {
         _ => raw.trim().to_string(),
     };
 
-    println!("{}", filtered);
+    println!("{filtered}");
 
     timer.track(
         &format!("{} {}", formatter, user_args.join(" ")),
@@ -221,37 +219,32 @@ fn filter_black_output(output: &str) -> String {
         // All files formatted correctly
         result.push_str("Format (black): All files formatted");
         if files_unchanged > 0 {
-            result.push_str(&format!(" ({} files checked)", files_unchanged));
+            let _ = write!(result, " ({files_unchanged} files checked)");
         }
     } else if needs_formatting {
         // Files need formatting
-        let count = if !files_to_format.is_empty() {
-            files_to_format.len()
-        } else {
+        let count = if files_to_format.is_empty() {
             files_would_reformat
+        } else {
+            files_to_format.len()
         };
 
-        result.push_str(&format!(
-            "Format (black): {} files need formatting\n",
-            count
-        ));
+        let _ = writeln!(result, "Format (black): {count} files need formatting");
 
         if !files_to_format.is_empty() {
             const MAX_FORMAT_FILES: usize = CAP_WARNINGS;
             for (i, file) in files_to_format.iter().take(MAX_FORMAT_FILES).enumerate() {
-                result.push_str(&format!("{}. {}\n", i + 1, compact_path(file)));
+                let _ = writeln!(result, "{}. {}", i + 1, compact_path(file));
             }
 
             if files_to_format.len() > MAX_FORMAT_FILES {
-                result.push_str(&format!(
-                    "\n... +{} more files\n",
-                    files_to_format.len() - MAX_FORMAT_FILES
-                ));
+                let _ = write!(result, "\n... +{} more files\n",
+                    files_to_format.len() - MAX_FORMAT_FILES);
             }
         }
 
         if files_unchanged > 0 {
-            result.push_str(&format!("\n{} files already formatted\n", files_unchanged));
+            let _ = writeln!(result, "\n{files_unchanged} files already formatted");
         }
 
         result.push_str("\n[hint] Run `black .` to format these files\n");
@@ -346,10 +339,10 @@ mod tests {
 
     #[test]
     fn test_filter_black_needs_formatting() {
-        let output = r#"would reformat: src/main.py
+        let output = r"would reformat: src/main.py
 would reformat: tests/test_utils.py
 Oh no! 💥 💔 💥
-2 files would be reformatted, 3 files would be left unchanged."#;
+2 files would be reformatted, 3 files would be left unchanged.";
 
         let result = filter_black_output(output);
         assert!(result.contains("2 files need formatting"));

@@ -11,6 +11,8 @@ use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
+use std::fmt::Write;
+
 #[derive(Debug, Deserialize, Serialize)]
 struct EslintMessage {
     #[serde(rename = "ruleId")]
@@ -161,12 +163,11 @@ pub fn run(args: &[String], verbose: u8) -> Result<i32> {
     }
 
     if verbose > 0 {
-        eprintln!("Running: {} with structured output", linter);
+        eprintln!("Running: {linter} with structured output");
     }
 
     let result = exec_capture(&mut cmd).context(format!(
-        "Failed to run {}. Is it installed? Try: pip install {} (or npm/pnpm for JS linters)",
-        linter, linter
+        "Failed to run {linter}. Is it installed? Try: pip install {linter} (or npm/pnpm for JS linters)"
     ))?;
 
     // Check if process was killed by signal (SIGABRT, SIGKILL, etc.)
@@ -200,9 +201,9 @@ pub fn run(args: &[String], verbose: u8) -> Result<i32> {
     };
 
     if let Some(hint) = crate::core::tee::tee_and_hint(&raw, "lint", result.exit_code) {
-        println!("{}\n{}", filtered, hint);
+        println!("{filtered}\n{hint}");
     } else {
-        println!("{}", filtered);
+        println!("{filtered}");
     }
 
     timer.track(
@@ -219,7 +220,7 @@ pub fn run(args: &[String], verbose: u8) -> Result<i32> {
     Ok(0)
 }
 
-/// Filter ESLint JSON output - group by rule and file
+/// Filter `ESLint` JSON output - group by rule and file
 fn filter_eslint_json(output: &str) -> String {
     let results: Result<Vec<EslintResult>, _> = serde_json::from_str(output);
 
@@ -264,10 +265,7 @@ fn filter_eslint_json(output: &str) -> String {
 
     // Build output
     let mut result = String::new();
-    result.push_str(&format!(
-        "ESLint: {} errors, {} warnings in {} files\n",
-        total_errors, total_warnings, total_files
-    ));
+    let _ = writeln!(result, "ESLint: {total_errors} errors, {total_warnings} warnings in {total_files} files");
 
     // Show top rules
     let mut rule_counts: Vec<_> = by_rule.iter().collect();
@@ -276,7 +274,7 @@ fn filter_eslint_json(output: &str) -> String {
     if !rule_counts.is_empty() {
         result.push_str("Top rules:\n");
         for (rule, count) in rule_counts.iter().take(10) {
-            result.push_str(&format!("  {} ({}x)\n", rule, count));
+            let _ = writeln!(result, "  {rule} ({count}x)");
         }
         result.push('\n');
     }
@@ -286,7 +284,7 @@ fn filter_eslint_json(output: &str) -> String {
     result.push_str("Top files:\n");
     for (file_result, count) in by_file.iter().take(MAX_FILES) {
         let short_path = compact_path(&file_result.file_path);
-        result.push_str(&format!("  {} ({} issues)\n", short_path, count));
+        let _ = writeln!(result, "  {short_path} ({count} issues)");
 
         let mut file_rules: HashMap<String, usize> = HashMap::new();
         for msg in &file_result.messages {
@@ -297,12 +295,12 @@ fn filter_eslint_json(output: &str) -> String {
         let mut file_rule_counts: Vec<_> = file_rules.iter().collect();
         file_rule_counts.sort_by(|a, b| b.1.cmp(a.1));
         for (rule, count) in file_rule_counts.iter().take(3) {
-            result.push_str(&format!("    {} ({})\n", rule, count));
+            let _ = writeln!(result, "    {rule} ({count})");
         }
     }
 
     if by_file.len() > MAX_FILES {
-        result.push_str(&format!("\n… +{} more files\n", by_file.len() - MAX_FILES));
+        let _ = write!(result, "\n… +{} more files\n", by_file.len() - MAX_FILES);
         let all_file_lines = by_file
             .iter()
             .map(|(r, count)| format!("{} ({} issues)", compact_path(&r.file_path), count))
@@ -311,7 +309,7 @@ fn filter_eslint_json(output: &str) -> String {
         if let Some(hint) =
             crate::core::tee::force_tee_tail_hint(&all_file_lines, "eslint-files", MAX_FILES + 1)
         {
-            result.push_str(&format!("  {}\n", hint));
+            let _ = writeln!(result, "  {hint}");
         }
     }
 
@@ -376,19 +374,14 @@ fn filter_pylint_json(output: &str) -> String {
 
     // Build output
     let mut result = String::new();
-    result.push_str(&format!(
-        "Pylint: {} issues in {} files\n",
-        diagnostics.len(),
-        total_files
-    ));
+    let _ = writeln!(result, "Pylint: {} issues in {} files",
+diagnostics.len(),
+total_files);
 
     if errors > 0 || warnings > 0 {
-        result.push_str(&format!("  {} errors, {} warnings", errors, warnings));
+        let _ = write!(result, "  {errors} errors, {warnings} warnings");
         if conventions > 0 || refactors > 0 {
-            result.push_str(&format!(
-                ", {} conventions, {} refactors",
-                conventions, refactors
-            ));
+            let _ = write!(result, ", {conventions} conventions, {refactors} refactors");
         }
         result.push('\n');
     }
@@ -401,7 +394,7 @@ fn filter_pylint_json(output: &str) -> String {
     if !symbol_counts.is_empty() {
         result.push_str("Top rules:\n");
         for (symbol, count) in symbol_counts.iter().take(10) {
-            result.push_str(&format!("  {} ({}x)\n", symbol, count));
+            let _ = writeln!(result, "  {symbol} ({count}x)");
         }
         result.push('\n');
     }
@@ -411,7 +404,7 @@ fn filter_pylint_json(output: &str) -> String {
     result.push_str("Top files:\n");
     for (file, count) in file_counts.iter().take(MAX_FILES) {
         let short_path = compact_path(file);
-        result.push_str(&format!("  {} ({} issues)\n", short_path, count));
+        let _ = writeln!(result, "  {short_path} ({count} issues)");
 
         // Show top 3 rules in this file
         let mut file_symbols: HashMap<String, usize> = HashMap::new();
@@ -424,12 +417,12 @@ fn filter_pylint_json(output: &str) -> String {
         file_symbol_counts.sort_by(|a, b| b.1.cmp(a.1));
 
         for (symbol, count) in file_symbol_counts.iter().take(3) {
-            result.push_str(&format!("    {} ({})\n", symbol, count));
+            let _ = writeln!(result, "    {symbol} ({count})");
         }
     }
 
     if file_counts.len() > MAX_FILES {
-        result.push_str(&format!("\n… +{} more files\n", file_counts.len() - MAX_FILES));
+        let _ = write!(result, "\n… +{} more files\n", file_counts.len() - MAX_FILES);
         let all_file_lines = file_counts
             .iter()
             .map(|(file, count)| format!("{} ({} issues)", compact_path(file), count))
@@ -438,7 +431,7 @@ fn filter_pylint_json(output: &str) -> String {
         if let Some(hint) =
             crate::core::tee::force_tee_tail_hint(&all_file_lines, "pylint-files", MAX_FILES + 1)
         {
-            result.push_str(&format!("  {}\n", hint));
+            let _ = writeln!(result, "  {hint}");
         }
     }
 
@@ -468,20 +461,20 @@ fn filter_generic_lint(output: &str) -> String {
     }
 
     let mut result = String::new();
-    result.push_str(&format!("Lint: {} errors, {} warnings\n", errors, warnings));
+    let _ = writeln!(result, "Lint: {errors} errors, {warnings} warnings");
 
     const MAX_ISSUES: usize = CAP_ERRORS;
     for issue in issues.iter().take(MAX_ISSUES) {
-        result.push_str(&format!("{}\n", truncate(issue, 100)));
+        let _ = writeln!(result, "{}", truncate(issue, 100));
     }
 
     if issues.len() > MAX_ISSUES {
-        result.push_str(&format!("\n… +{} more issues\n", issues.len() - MAX_ISSUES));
+        let _ = write!(result, "\n… +{} more issues\n", issues.len() - MAX_ISSUES);
         let all_issues = issues.join("\n");
         if let Some(hint) =
             crate::core::tee::force_tee_tail_hint(&all_issues, "lint-issues", MAX_ISSUES + 1)
         {
-            result.push_str(&format!("  {}\n", hint));
+            let _ = writeln!(result, "  {hint}");
         }
     }
 

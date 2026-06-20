@@ -6,6 +6,9 @@ use anyhow::Result;
 use regex::Regex;
 use std::collections::HashMap;
 
+use std::fmt::Write;
+
+
 pub fn run(args: &[String], verbose: u8) -> Result<i32> {
     let mut cmd = if tool_exists("mypy") {
         resolved_command("mypy")
@@ -159,11 +162,9 @@ pub fn filter_mypy_output(output: &str) -> String {
     }
 
     if !errors.is_empty() {
-        result.push_str(&format!(
-            "mypy: {} errors in {} files\n",
+        let _ = writeln!(result, "mypy: {} errors in {} files",
             errors.len(),
-            by_file.len()
-        ));
+            by_file.len());
 
         // Top error codes summary (only when 2+ distinct codes)
         let mut code_counts: Vec<_> = by_code.iter().collect();
@@ -173,9 +174,9 @@ pub fn filter_mypy_output(output: &str) -> String {
             let codes_str: Vec<String> = code_counts
                 .iter()
                 .take(5)
-                .map(|(code, count)| format!("{} ({}x)", code, count))
+                .map(|(code, count)| format!("{code} ({count}x)"))
                 .collect();
-            result.push_str(&format!("Top codes: {}\n\n", codes_str.join(", ")));
+            let _ = writeln!(result, "Top codes: {}\n", codes_str.join(", "));
         }
 
         // Files sorted by error count (most errors first)
@@ -183,25 +184,21 @@ pub fn filter_mypy_output(output: &str) -> String {
         files_sorted.sort_by_key(|b| std::cmp::Reverse(b.1.len()));
 
         for (file, file_errors) in &files_sorted {
-            result.push_str(&format!("{} ({} errors)\n", file, file_errors.len()));
+            let _ = writeln!(result, "{} ({} errors)", file, file_errors.len());
 
             for err in *file_errors {
                 if err.code.is_empty() {
-                    result.push_str(&format!(
-                        "  L{}: {}\n",
+                    let _ = writeln!(result, "  L{}: {}",
                         err.line,
-                        truncate(&err.message, 120)
-                    ));
+                        truncate(&err.message, 120));
                 } else {
-                    result.push_str(&format!(
-                        "  L{}: [{}] {}\n",
+                    let _ = writeln!(result, "  L{}: [{}] {}",
                         err.line,
                         err.code,
-                        truncate(&err.message, 120)
-                    ));
+                        truncate(&err.message, 120));
                 }
                 for ctx in &err.context_lines {
-                    result.push_str(&format!("    {}\n", truncate(ctx, 120)));
+                    let _ = writeln!(result, "    {}", truncate(ctx, 120));
                 }
             }
             result.push('\n');
@@ -343,19 +340,15 @@ Found 1 error in 1 file
     fn test_filter_mypy_no_file_limit() {
         let mut output = String::new();
         for i in 1..=15 {
-            output.push_str(&format!(
-                "src/file{}.py:{}: error: Error in file {}.  [assignment]\n",
-                i, i, i
-            ));
+            let _ = writeln!(output, "src/file{i}.py:{i}: error: Error in file {i}.  [assignment]");
         }
         output.push_str("Found 15 errors in 15 files\n");
         let result = filter_mypy_output(&output);
         assert!(result.contains("15 errors in 15 files"));
         for i in 1..=15 {
             assert!(
-                result.contains(&format!("file{}.py", i)),
-                "file{}.py missing from output",
-                i
+                result.contains(&format!("file{i}.py")),
+                "file{i}.py missing from output"
             );
         }
     }

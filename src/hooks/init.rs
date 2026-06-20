@@ -106,7 +106,7 @@ fn print_dry_run_footer() {
 }
 
 // Legacy full instructions for backward compatibility (--claude-md mode)
-const RTK_INSTRUCTIONS: &str = r##"<!-- rtk-instructions v2 -->
+const RTK_INSTRUCTIONS: &str = r#"<!-- rtk-instructions v2 -->
 # RTK (Rust Token Killer) - Token-Optimized Commands
 
 ## Golden Rule
@@ -244,7 +244,7 @@ rtk init --global       # Add RTK to ~/.claude/CLAUDE.md
 
 Overall average: **60-90% token reduction** on common development operations.
 <!-- /rtk-instructions -->
-"##;
+"#;
 
 /// Main entry point for `rtk init`
 #[allow(clippy::too_many_arguments)]
@@ -304,10 +304,10 @@ pub fn run(
                 (false, true, _, _) => run_opencode_only_mode(ctx)?,
                 (true, opencode, true, _) => run_claude_md_mode(global, opencode, ctx)?,
                 (true, opencode, false, true) => {
-                    run_hook_only_mode(global, patch_mode, opencode, ctx)?
+                    run_hook_only_mode(global, patch_mode, opencode, ctx)?;
                 }
                 (true, opencode, false, false) => {
-                    run_default_mode(global, patch_mode, opencode, ctx)?
+                    run_default_mode(global, patch_mode, opencode, ctx)?;
                 }
                 (false, false, _, _) => {
                     if !install_cursor {
@@ -355,7 +355,7 @@ fn write_if_changed(path: &Path, content: &str, name: &str, ctx: InitContext) ->
             if dry_run {
                 println!("[dry-run] would update {}: {}", name, path.display());
                 if verbose > 0 {
-                    println!("[dry-run] content:\n{}", content);
+                    println!("[dry-run] content:\n{content}");
                 }
             } else {
                 atomic_write(path, content)
@@ -370,7 +370,7 @@ fn write_if_changed(path: &Path, content: &str, name: &str, ctx: InitContext) ->
         if dry_run {
             println!("[dry-run] would create {}: {}", name, path.display());
             if verbose > 0 {
-                println!("[dry-run] content:\n{}", content);
+                println!("[dry-run] content:\n{content}");
             }
         } else {
             atomic_write(path, content)
@@ -508,14 +508,14 @@ fn prompt_telemetry_consent() -> Result<()> {
 
 fn print_manual_instructions(hook_command: &str, include_opencode: bool) {
     let settings_path = resolve_claude_dir()
-        .unwrap_or_else(|_| PathBuf::from(format!("~/{}", CLAUDE_DIR)))
+        .unwrap_or_else(|_| PathBuf::from(format!("~/{CLAUDE_DIR}")))
         .join(SETTINGS_JSON);
     println!("\n  MANUAL STEP: Add this to {}:", settings_path.display());
     println!("  {{");
     println!("    \"hooks\": {{ \"PreToolUse\": [{{");
     println!("      \"matcher\": \"Bash\",");
     println!("      \"hooks\": [{{ \"type\": \"command\",");
-    println!("        \"command\": \"{}\"", hook_command);
+    println!("        \"command\": \"{hook_command}\"");
     println!("      }}]");
     println!("    }}]}}");
     println!("  }}");
@@ -593,7 +593,7 @@ fn remove_hook_from_settings(ctx: InitContext) -> Result<bool> {
             if verbose > 0 {
                 let serialized = serde_json::to_string_pretty(&root)
                     .context("Failed to serialize settings.json")?;
-                println!("[dry-run] content:\n{}", serialized);
+                println!("[dry-run] content:\n{serialized}");
             }
             return Ok(true);
         }
@@ -639,21 +639,21 @@ pub fn uninstall(
             anyhow::bail!("Cursor uninstall only works with --global flag");
         }
         let cursor_removed = remove_cursor_hooks(ctx).context("Failed to remove Cursor hooks")?;
-        if !cursor_removed.is_empty() {
+        if cursor_removed.is_empty() {
+            println!("RTK Cursor support was not installed (nothing to remove)");
+        } else {
             let header = if dry_run {
                 "[dry-run] would uninstall RTK (Cursor):"
             } else {
                 "RTK uninstalled (Cursor):"
             };
-            println!("{}", header);
+            println!("{header}");
             for item in &cursor_removed {
-                println!("  - {}", item);
+                println!("  - {item}");
             }
             if !dry_run {
                 println!("\nRestart Cursor to apply changes.");
             }
-        } else {
-            println!("RTK Cursor support was not installed (nothing to remove)");
         }
         if dry_run {
             print_dry_run_footer();
@@ -677,21 +677,21 @@ pub fn uninstall(
     if gemini {
         let gemini_removed = uninstall_gemini(ctx)?;
         removed.extend(gemini_removed);
-        if !removed.is_empty() {
+        if removed.is_empty() {
+            println!("RTK Gemini support was not installed (nothing to remove)");
+        } else {
             let header = if dry_run {
                 "[dry-run] would uninstall RTK (Gemini):"
             } else {
                 "RTK uninstalled (Gemini):"
             };
-            println!("{}", header);
+            println!("{header}");
             for item in &removed {
-                println!("  - {}", item);
+                println!("  - {item}");
             }
             if !dry_run {
                 println!("\nRestart Gemini CLI to apply changes.");
             }
-        } else {
-            println!("RTK Gemini support was not installed (nothing to remove)");
         }
         if dry_run {
             print_dry_run_footer();
@@ -792,7 +792,7 @@ pub fn uninstall(
                     claude_md_path.display()
                 );
                 if verbose > 0 {
-                    println!("[dry-run] content:\n{}", working_content);
+                    println!("[dry-run] content:\n{working_content}");
                 }
             } else {
                 fs::write(&claude_md_path, &working_content).with_context(|| {
@@ -830,9 +830,9 @@ pub fn uninstall(
         } else {
             "RTK uninstalled:"
         };
-        println!("{}", header);
+        println!("{header}");
         for item in removed {
-            println!("  - {}", item);
+            println!("  - {item}");
         }
         if !dry_run {
             println!("\nRestart Claude Code, OpenCode, and Cursor (if used) to apply changes.");
@@ -865,9 +865,9 @@ fn uninstall_codex(global: bool, ctx: InitContext) -> Result<()> {
         } else {
             "RTK uninstalled for Codex CLI:"
         };
-        println!("{}", header);
+        println!("{header}");
         for item in removed {
-            println!("  - {}", item);
+            println!("  - {item}");
         }
     }
 
@@ -997,7 +997,7 @@ fn patch_settings_json_command(
             settings_path.display()
         );
         if verbose > 0 {
-            println!("[dry-run] content:\n{}", serialized);
+            println!("[dry-run] content:\n{serialized}");
         }
         return Ok(PatchResult::WouldPatch);
     }
@@ -1064,12 +1064,11 @@ fn clean_double_blanks(content: &str) -> String {
 /// Deep-merge RTK hook entry into settings.json
 /// Creates hooks.PreToolUse structure if missing, preserves existing hooks
 fn insert_hook_entry(root: &mut serde_json::Value, hook_command: &str) -> Result<()> {
-    let root_obj = match root.as_object_mut() {
-        Some(obj) => obj,
-        None => {
-            *root = serde_json::json!({});
-            root.as_object_mut().expect("just-created json object")
-        }
+    let root_obj = if let Some(obj) = root.as_object_mut() {
+        obj
+    } else {
+        *root = serde_json::json!({});
+        root.as_object_mut().expect("just-created json object")
     };
 
     let hooks = root_obj
@@ -1155,7 +1154,7 @@ fn run_default_mode(
     // 4. Print success message (skip in dry-run)
     if !dry_run {
         println!("\nRTK hook registered (global).\n");
-        println!("  Command:   {}", CLAUDE_HOOK_COMMAND);
+        println!("  Command:   {CLAUDE_HOOK_COMMAND}");
         println!("  RTK.md:    {} (10 lines)", rtk_md_path.display());
         if let Some(path) = &opencode_plugin_path {
             println!("  OpenCode:  {}", path.display());
@@ -1331,17 +1330,17 @@ fn remove_legacy_hook_entries_from_json(root: &mut serde_json::Value) -> bool {
 
     let original_len = pre_tool_use_array.len();
     pre_tool_use_array.retain(|entry| {
-        let dominated_by_legacy = entry
-            .get("hooks")
-            .and_then(|h| h.as_array())
-            .map(|hooks| {
-                hooks.iter().all(|hook| {
-                    hook.get("command")
-                        .and_then(|c| c.as_str())
-                        .is_some_and(|cmd| cmd.contains(REWRITE_HOOK_FILE))
-                })
-            })
-            .unwrap_or(false);
+        let dominated_by_legacy =
+            entry
+                .get("hooks")
+                .and_then(|h| h.as_array())
+                .is_some_and(|hooks| {
+                    hooks.iter().all(|hook| {
+                        hook.get("command")
+                            .and_then(|c| c.as_str())
+                            .is_some_and(|cmd| cmd.contains(REWRITE_HOOK_FILE))
+                    })
+                });
         !dominated_by_legacy
     });
 
@@ -1442,7 +1441,7 @@ fn run_hook_only_mode(
 
     if !dry_run {
         println!("\nRTK hook registered (hook-only mode).\n");
-        println!("  Command: {}", CLAUDE_HOOK_COMMAND);
+        println!("  Command: {CLAUDE_HOOK_COMMAND}");
         if let Some(path) = &opencode_plugin_path {
             println!("  OpenCode: {}", path.display());
         }
@@ -1576,7 +1575,7 @@ fn run_cline_mode(ctx: InitContext) -> Result<()> {
                 rules_path.display()
             );
             if verbose > 0 {
-                println!("[dry-run] content:\n{}", new_content);
+                println!("[dry-run] content:\n{new_content}");
             }
         } else {
             fs::write(&rules_path, &new_content).context("Failed to write .clinerules")?;
@@ -1621,7 +1620,7 @@ fn run_windsurf_mode(ctx: InitContext) -> Result<()> {
                 rules_path.display()
             );
             if verbose > 0 {
-                println!("[dry-run] content:\n{}", new_content);
+                println!("[dry-run] content:\n{new_content}");
             }
         } else {
             fs::write(&rules_path, &new_content).context("Failed to write .windsurfrules")?;
@@ -1674,7 +1673,7 @@ fn run_kilocode_mode_at(base_dir: &Path, ctx: InitContext) -> Result<()> {
                 rules_path.display()
             );
             if verbose > 0 {
-                println!("[dry-run] content:\n{}", new_content);
+                println!("[dry-run] content:\n{new_content}");
             }
         } else {
             fs::create_dir_all(&target_dir)
@@ -1732,7 +1731,7 @@ fn run_antigravity_mode_at(base_dir: &Path, ctx: InitContext) -> Result<()> {
                 rules_path.display()
             );
             if verbose > 0 {
-                println!("[dry-run] content:\n{}", new_content);
+                println!("[dry-run] content:\n{new_content}");
             }
         } else {
             fs::create_dir_all(&target_dir).context("Failed to create .agents/rules directory")?;
@@ -1797,7 +1796,7 @@ fn run_augment_mode_at(rules_dir: &Path, global: bool, dry_run: bool, verbose: u
                 rules_path.display()
             );
             if verbose > 0 {
-                println!("[dry-run] content:\n{}", new_content);
+                println!("[dry-run] content:\n{new_content}");
             }
         } else {
             fs::create_dir_all(rules_dir).with_context(|| {
@@ -1905,9 +1904,9 @@ pub fn uninstall_hermes(ctx: InitContext) -> Result<()> {
         } else {
             "RTK uninstalled for Hermes CLI:"
         };
-        println!("{}", header);
+        println!("{header}");
         for item in removed {
-            println!("  - {}", item);
+            println!("  - {item}");
         }
     }
 
@@ -1957,7 +1956,7 @@ fn uninstall_hermes_at(hermes_home: &Path, ctx: InitContext) -> Result<Vec<Strin
                     config_path.display()
                 );
                 if verbose > 0 {
-                    println!("[dry-run] content:\n{}", patched_config);
+                    println!("[dry-run] content:\n{patched_config}");
                 }
             } else {
                 atomic_write(&config_path, &patched_config).with_context(|| {
@@ -2053,7 +2052,7 @@ fn ensure_previous_yaml_line_ends_with_newline(lines: &mut [String], insert_idx:
 }
 
 fn hermes_plugins_block() -> String {
-    format!("plugins:\n  enabled:\n    - {}\n", HERMES_PLUGIN_NAME)
+    format!("plugins:\n  enabled:\n    - {HERMES_PLUGIN_NAME}\n")
 }
 
 fn append_hermes_plugins_block(existing: &str) -> String {
@@ -2142,7 +2141,7 @@ fn rewrite_inline_hermes_enabled(lines: &mut [String], enabled_idx: usize, add_r
     }
 
     let replacement = if items.is_empty() {
-        format!("{}[]{}{}", prefix, suffix, line_ending)
+        format!("{prefix}[]{suffix}{line_ending}")
     } else {
         format!("{}[{}]{}{}", prefix, items.join(", "), suffix, line_ending)
     };
@@ -2233,8 +2232,10 @@ fn hermes_enabled_list_item_indent(
     lines[enabled_idx + 1..enabled_end]
         .iter()
         .find(|line| is_yaml_list_item_line(line))
-        .map(|line| yaml_indent(line))
-        .unwrap_or_else(|| yaml_indent(&lines[enabled_idx]) + 2)
+        .map_or_else(
+            || yaml_indent(&lines[enabled_idx]) + 2,
+            |line| yaml_indent(line),
+        )
 }
 
 fn hermes_missing_enabled_indents(
@@ -2321,7 +2322,7 @@ fn collapse_yaml_list_key_to_empty(line: &str) -> String {
         .map(|idx| format!(" {}", suffix[idx..].trim_start()))
         .unwrap_or_default();
 
-    format!("{}: []{}\n", key, comment)
+    format!("{key}: []{comment}\n")
 }
 
 fn normalized_yaml_scalar(value: &str) -> Option<String> {
@@ -2379,9 +2380,9 @@ fn run_codex_mode_with_paths(
         println!("\nRTK configured for Codex CLI.\n");
         println!("  RTK.md:    {}", rtk_md_path.display());
         if added_ref {
-            println!("  AGENTS.md: {} reference added", rtk_md_ref);
+            println!("  AGENTS.md: {rtk_md_ref} reference added");
         } else {
-            println!("  AGENTS.md: {} reference already present", rtk_md_ref);
+            println!("  AGENTS.md: {rtk_md_ref} reference already present");
         }
         if global {
             println!(
@@ -2595,7 +2596,7 @@ fn patch_claude_md(path: &Path, ctx: InitContext) -> Result<bool> {
             path.display()
         );
         if verbose > 0 {
-            println!("[dry-run] content:\n{}", new_content);
+            println!("[dry-run] content:\n{new_content}");
         }
     } else {
         fs::write(path, new_content)?;
@@ -2633,7 +2634,7 @@ fn patch_agents_md(path: &Path, rtk_md_ref: &str, ctx: InitContext) -> Result<bo
     // ISSUE #892: Check for both relative and absolute @RTK.md references
     if content.contains(RTK_MD_REF) || content.contains(rtk_md_ref) {
         if verbose > 0 {
-            eprintln!("{} reference already present in AGENTS.md", rtk_md_ref);
+            eprintln!("{rtk_md_ref} reference already present in AGENTS.md");
         }
         // ISSUE #892: Migrate old relative @RTK.md to absolute path if needed
         if rtk_md_ref != RTK_MD_REF && content.contains(RTK_MD_REF) && !content.contains(rtk_md_ref)
@@ -2650,7 +2651,7 @@ fn patch_agents_md(path: &Path, rtk_md_ref: &str, ctx: InitContext) -> Result<bo
                 atomic_write(path, &content)
                     .with_context(|| format!("Failed to write AGENTS.md: {}", path.display()))?;
                 if verbose > 0 {
-                    eprintln!("Migrated {} to {}", RTK_MD_REF, rtk_md_ref);
+                    eprintln!("Migrated {RTK_MD_REF} to {rtk_md_ref}");
                 }
             }
             return Ok(true);
@@ -2670,7 +2671,7 @@ fn patch_agents_md(path: &Path, rtk_md_ref: &str, ctx: InitContext) -> Result<bo
     }
 
     let new_content = if content.is_empty() {
-        format!("{}\n", rtk_md_ref)
+        format!("{rtk_md_ref}\n")
     } else {
         format!("{}\n\n{}\n", content.trim(), rtk_md_ref)
     };
@@ -2682,13 +2683,13 @@ fn patch_agents_md(path: &Path, rtk_md_ref: &str, ctx: InitContext) -> Result<bo
             path.display()
         );
         if verbose > 0 {
-            println!("[dry-run] content:\n{}", new_content);
+            println!("[dry-run] content:\n{new_content}");
         }
     } else {
         atomic_write(path, &new_content)
             .with_context(|| format!("Failed to write AGENTS.md: {}", path.display()))?;
         if verbose > 0 {
-            eprintln!("Added {} reference to AGENTS.md", rtk_md_ref);
+            eprintln!("Added {rtk_md_ref} reference to AGENTS.md");
         }
     }
 
@@ -2730,7 +2731,7 @@ fn remove_rtk_reference_from_agents(path: &Path, refs: &[&str], ctx: InitContext
             path.display()
         );
         if verbose > 0 {
-            println!("[dry-run] content:\n{}", cleaned);
+            println!("[dry-run] content:\n{cleaned}");
         }
         return Ok(true);
     }
@@ -2756,17 +2757,14 @@ fn remove_rtk_block(content: &str) -> (String, bool) {
         let after = content[end_pos..].trim_start();
 
         let result = if after.is_empty() {
-            format!("{}\n", before)
+            format!("{before}\n")
         } else {
-            format!("{}\n\n{}", before, after)
+            format!("{before}\n\n{after}")
         };
 
         (result, true) // migrated
     } else if content.contains(RTK_BLOCK_START) {
-        eprintln!(
-            "[warn] Warning: Found '{}' without closing marker.",
-            RTK_BLOCK_START
-        );
+        eprintln!("[warn] Warning: Found '{RTK_BLOCK_START}' without closing marker.");
         eprintln!("    This can happen if CLAUDE.md was manually edited.");
 
         if let Some((line_num, _)) = content
@@ -2940,7 +2938,7 @@ fn uninstall_pi(global: bool, ctx: InitContext) -> Result<()> {
     } else if !removed.is_empty() {
         println!("RTK uninstalled (Pi):");
         for item in &removed {
-            println!("  - {}", item);
+            println!("  - {item}");
         }
         println!("\nRestart pi to apply changes.");
     } else {
@@ -2990,19 +2988,19 @@ fn print_pi_result(plugin_path: &Path, installed: bool) {
     } else {
         "already up to date"
     };
-    println!("RTK Pi extension {}:", status);
+    println!("RTK Pi extension {status}:");
     println!("  Extension: {}", plugin_path.display());
     println!();
     println!("Pi will load the extension automatically on next start.");
     println!("Verify: pi -e {} --no-session", plugin_path.display());
 }
 
-/// Return OpenCode plugin path: ~/.config/opencode/plugins/rtk.ts
+/// Return `OpenCode` plugin path: ~/.config/opencode/plugins/rtk.ts
 fn opencode_plugin_path(opencode_dir: &Path) -> PathBuf {
     opencode_dir.join(PLUGIN_SUBDIR).join(OPENCODE_PLUGIN_FILE)
 }
 
-/// Prepare OpenCode plugin directory and return install path
+/// Prepare `OpenCode` plugin directory and return install path
 fn prepare_opencode_plugin_path() -> Result<PathBuf> {
     let opencode_dir = resolve_opencode_dir()?;
     let path = opencode_plugin_path(&opencode_dir);
@@ -3010,7 +3008,7 @@ fn prepare_opencode_plugin_path() -> Result<PathBuf> {
     Ok(path)
 }
 
-/// Write OpenCode plugin file if missing or outdated
+/// Write `OpenCode` plugin file if missing or outdated
 fn ensure_opencode_plugin_installed(path: &Path, ctx: InitContext) -> Result<bool> {
     let InitContext { dry_run, .. } = ctx;
     // Ensure parent dir exists (skip in dry-run)
@@ -3027,7 +3025,7 @@ fn ensure_opencode_plugin_installed(path: &Path, ctx: InitContext) -> Result<boo
     write_if_changed(path, OPENCODE_PLUGIN, "OpenCode plugin", ctx)
 }
 
-/// Remove OpenCode plugin file
+/// Remove `OpenCode` plugin file
 fn remove_opencode_plugin(ctx: InitContext) -> Result<Vec<PathBuf>> {
     let InitContext { verbose, dry_run } = ctx;
     let opencode_dir = resolve_opencode_dir()?;
@@ -3094,7 +3092,7 @@ fn install_cursor_hooks(ctx: InitContext) -> Result<()> {
     // Report (skip in dry-run)
     if !dry_run {
         println!("\nCursor hook registered (global).\n");
-        println!("  Command:    {}", CURSOR_HOOK_COMMAND);
+        println!("  Command:    {CURSOR_HOOK_COMMAND}");
         println!("  hooks.json: {}", hooks_json_path.display());
 
         if patched {
@@ -3145,7 +3143,7 @@ fn patch_cursor_hooks_json(path: &Path, ctx: InitContext) -> Result<bool> {
             path.display()
         );
         if verbose > 0 {
-            println!("[dry-run] content:\n{}", serialized);
+            println!("[dry-run] content:\n{serialized}");
         }
         return Ok(true);
     }
@@ -3188,12 +3186,11 @@ fn cursor_hook_already_present(root: &serde_json::Value) -> bool {
 
 /// Insert RTK preToolUse entry into Cursor hooks.json
 fn insert_cursor_hook_entry(root: &mut serde_json::Value) -> Result<()> {
-    let root_obj = match root.as_object_mut() {
-        Some(obj) => obj,
-        None => {
-            *root = serde_json::json!({ "version": 1 });
-            root.as_object_mut().expect("just-created json object")
-        }
+    let root_obj = if let Some(obj) = root.as_object_mut() {
+        obj
+    } else {
+        *root = serde_json::json!({ "version": 1 });
+        root.as_object_mut().expect("just-created json object")
     };
 
     root_obj.entry("version").or_insert(serde_json::json!(1));
@@ -3394,7 +3391,7 @@ fn show_claude_config() -> Result<()> {
     };
 
     if binary_hook_registered {
-        println!("[ok] Hook: {} (native binary command)", CLAUDE_HOOK_COMMAND);
+        println!("[ok] Hook: {CLAUDE_HOOK_COMMAND} (native binary command)");
     } else if hook_path.exists() {
         #[cfg(unix)]
         {
@@ -3463,8 +3460,9 @@ fn show_claude_config() -> Result<()> {
             Ok(integrity::IntegrityStatus::NoBaseline) => {
                 println!("[warn] Integrity: no baseline hash (run: rtk init -g to establish)");
             }
-            Ok(integrity::IntegrityStatus::NotInstalled)
-            | Ok(integrity::IntegrityStatus::OrphanedHash) => {
+            Ok(
+                integrity::IntegrityStatus::NotInstalled | integrity::IntegrityStatus::OrphanedHash,
+            ) => {
                 // Don't show integrity line if hook isn't installed
             }
             Err(_) => {
@@ -3504,19 +3502,17 @@ fn show_claude_config() -> Result<()> {
     // Check settings.json (detailed status)
     if settings_path.exists() {
         let content = fs::read_to_string(&settings_path)?;
-        if !content.trim().is_empty() {
-            if let Ok(root) = serde_json::from_str::<serde_json::Value>(&content) {
-                if hook_already_present(&root, CLAUDE_HOOK_COMMAND) {
-                    println!("[ok] settings.json: RTK hook configured");
-                } else {
-                    println!("[warn] settings.json: exists but RTK hook not configured");
-                    println!("    Run: rtk init -g --auto-patch");
-                }
+        if content.trim().is_empty() {
+            println!("[--] settings.json: empty");
+        } else if let Ok(root) = serde_json::from_str::<serde_json::Value>(&content) {
+            if hook_already_present(&root, CLAUDE_HOOK_COMMAND) {
+                println!("[ok] settings.json: RTK hook configured");
             } else {
-                println!("[warn] settings.json: exists but invalid JSON");
+                println!("[warn] settings.json: exists but RTK hook not configured");
+                println!("    Run: rtk init -g --auto-patch");
             }
         } else {
-            println!("[--] settings.json: empty");
+            println!("[warn] settings.json: exists but invalid JSON");
         }
     } else {
         println!("[--] settings.json: not found");
@@ -3562,14 +3558,14 @@ fn show_claude_config() -> Result<()> {
                 let content = fs::read_to_string(&cursor_hook)?;
                 let _is_thin = content.contains("rtk rewrite");
 
-                if !is_executable {
+                if is_executable {
                     println!(
-                        "[warn] Cursor hook: {} (legacy script, NOT executable)",
+                        "[warn] Cursor hook: {} (legacy script — run `rtk init -g --agent cursor` to upgrade)",
                         cursor_hook.display()
                     );
                 } else {
                     println!(
-                        "[warn] Cursor hook: {} (legacy script — run `rtk init -g --agent cursor` to upgrade)",
+                        "[warn] Cursor hook: {} (legacy script, NOT executable)",
                         cursor_hook.display()
                     );
                 }
@@ -3673,9 +3669,9 @@ fn run_opencode_only_mode(ctx: InitContext) -> Result<()> {
 // ─── Gemini CLI support ───────────────────────────────────────────
 
 /// Gemini hook wrapper script — delegates to `rtk hook gemini`
-const GEMINI_HOOK_SCRIPT: &str = r#"#!/bin/bash
+const GEMINI_HOOK_SCRIPT: &str = r"#!/bin/bash
 exec rtk hook gemini
-"#;
+";
 
 fn resolve_gemini_dir() -> Result<PathBuf> {
     resolve_home_subdir(GEMINI_DIR)
@@ -3749,7 +3745,7 @@ pub fn run_gemini(
     Ok(())
 }
 
-/// Patch ~/.gemini/settings.json with the BeforeTool hook
+/// Patch ~/.gemini/settings.json with the `BeforeTool` hook
 fn patch_gemini_settings(
     gemini_dir: &Path,
     hook_path: &Path,
@@ -3769,7 +3765,7 @@ fn patch_gemini_settings(
         serde_json::json!({})
     };
 
-    let before_tool_pointer = format!("/hooks/{}", BEFORE_TOOL_KEY);
+    let before_tool_pointer = format!("/hooks/{BEFORE_TOOL_KEY}");
     if let Some(hooks) = settings.pointer(&before_tool_pointer) {
         if let Some(arr) = hooks.as_array() {
             if arr.iter().any(|h| {
@@ -3848,7 +3844,7 @@ fn patch_gemini_settings(
             settings_path.display()
         );
         if verbose > 0 {
-            println!("[dry-run] content:\n{}", content);
+            println!("[dry-run] content:\n{content}");
         }
         return Ok(());
     }
@@ -3907,7 +3903,7 @@ fn uninstall_gemini(ctx: InitContext) -> Result<Vec<String>> {
     if settings_path.exists() {
         let content = fs::read_to_string(&settings_path)?;
         if let Ok(mut settings) = serde_json::from_str::<serde_json::Value>(&content) {
-            let bt_pointer = format!("/hooks/{}", BEFORE_TOOL_KEY);
+            let bt_pointer = format!("/hooks/{BEFORE_TOOL_KEY}");
             if let Some(arr) = settings
                 .pointer_mut(&bt_pointer)
                 .and_then(|v| v.as_array_mut())
@@ -3968,7 +3964,7 @@ const COPILOT_HOOK_JSON: &str = r#"{
 }
 "#;
 
-const COPILOT_INSTRUCTIONS: &str = r#"<!-- rtk-instructions v2 -->
+const COPILOT_INSTRUCTIONS: &str = r"<!-- rtk-instructions v2 -->
 # RTK — Token-Optimized CLI
 
 **rtk** is a CLI proxy that filters and compresses command outputs, saving 60-90% tokens.
@@ -3995,7 +3991,7 @@ rtk discover          # Find missed rtk opportunities
 rtk proxy <cmd>       # Run raw (no filtering) but track usage
 ```
 <!-- /rtk-instructions -->
-"#;
+";
 
 /// Entry point for `rtk init --copilot`.
 ///
@@ -4061,9 +4057,9 @@ pub fn uninstall_copilot(ctx: InitContext) -> Result<()> {
         } else {
             "RTK uninstalled (GitHub Copilot):"
         };
-        println!("{}", header);
+        println!("{header}");
         for item in &removed {
-            println!("  - {}", item);
+            println!("  - {item}");
         }
         if !dry_run {
             println!("\nRestart your IDE or Copilot CLI session to apply changes.");
@@ -4115,8 +4111,7 @@ fn uninstall_copilot_at(base: &Path, ctx: InitContext) -> Result<Vec<String>> {
                     })?;
                 }
                 removed.push(format!(
-                    "{}: removed rtk-instructions block",
-                    COPILOT_INSTRUCTIONS_FILE
+                    "{COPILOT_INSTRUCTIONS_FILE}: removed rtk-instructions block"
                 ));
             }
         }
@@ -4190,9 +4185,9 @@ pub fn uninstall_copilot_global(ctx: InitContext) -> Result<()> {
         } else {
             "RTK uninstalled (global GitHub Copilot):"
         };
-        println!("{}", header);
+        println!("{header}");
         for item in &removed {
-            println!("  - {}", item);
+            println!("  - {item}");
         }
         if !dry_run {
             println!("\nRestart your Copilot CLI session to apply changes.");
@@ -4242,8 +4237,7 @@ fn uninstall_copilot_global_at(copilot_dir: &Path, ctx: InitContext) -> Result<V
                     })?;
                 }
                 removed.push(format!(
-                    "{}: removed rtk-instructions block",
-                    COPILOT_INSTRUCTIONS_FILE
+                    "{COPILOT_INSTRUCTIONS_FILE}: removed rtk-instructions block"
                 ));
             }
         }
@@ -4298,8 +4292,7 @@ mod tests {
     #[test]
     fn test_migration_removes_old_block() {
         let input = format!(
-            "# My Config\n\n{} v2 -->\nOLD RTK STUFF\n{}\n\nMore content",
-            RTK_BLOCK_START, RTK_BLOCK_END
+            "# My Config\n\n{RTK_BLOCK_START} v2 -->\nOLD RTK STUFF\n{RTK_BLOCK_END}\n\nMore content"
         );
 
         let (result, migrated) = remove_rtk_block(&input);
@@ -4347,7 +4340,7 @@ mod tests {
 
     #[test]
     fn test_migration_warns_on_missing_end_marker() {
-        let input = format!("{} v2 -->\nOLD STUFF\nNo end marker", RTK_BLOCK_START);
+        let input = format!("{RTK_BLOCK_START} v2 -->\nOLD STUFF\nNo end marker");
         let (result, migrated) = remove_rtk_block(&input);
         assert!(!migrated);
         assert_eq!(result, input);
@@ -4388,8 +4381,7 @@ mod tests {
     #[test]
     fn test_upsert_rtk_block_updates_stale_block() {
         let input = format!(
-            "# Team instructions\n\n{} v1 -->\nOLD RTK CONTENT\n{}\n\nMore notes\n",
-            RTK_BLOCK_START, RTK_BLOCK_END
+            "# Team instructions\n\n{RTK_BLOCK_START} v1 -->\nOLD RTK CONTENT\n{RTK_BLOCK_END}\n\nMore notes\n"
         );
 
         let (content, action) = upsert_rtk_block(&input, RTK_INSTRUCTIONS);
@@ -4402,10 +4394,7 @@ mod tests {
 
     #[test]
     fn test_upsert_rtk_block_noop_when_already_current() {
-        let input = format!(
-            "# Team instructions\n\n{}\n\nMore notes\n",
-            RTK_INSTRUCTIONS
-        );
+        let input = format!("# Team instructions\n\n{RTK_INSTRUCTIONS}\n\nMore notes\n");
         let (content, action) = upsert_rtk_block(&input, RTK_INSTRUCTIONS);
         assert_eq!(action, RtkBlockUpsert::Unchanged);
         assert_eq!(content, input);
@@ -4413,7 +4402,7 @@ mod tests {
 
     #[test]
     fn test_upsert_rtk_block_detects_malformed_block() {
-        let input = format!("{} v2 -->\npartial", RTK_BLOCK_START);
+        let input = format!("{RTK_BLOCK_START} v2 -->\npartial");
         let (content, action) = upsert_rtk_block(&input, RTK_INSTRUCTIONS);
         assert_eq!(action, RtkBlockUpsert::Malformed);
         assert_eq!(content, input);
@@ -4607,10 +4596,7 @@ mod tests {
         let agents_md = temp.path().join("AGENTS.md");
         fs::write(
             &agents_md,
-            format!(
-                "# Team rules\n\n{} v2 -->\nold\n{}\n",
-                RTK_BLOCK_START, RTK_BLOCK_END
-            ),
+            format!("# Team rules\n\n{RTK_BLOCK_START} v2 -->\nold\n{RTK_BLOCK_END}\n"),
         )
         .unwrap();
 
@@ -5238,7 +5224,7 @@ mod tests {
         let rtk_md = codex_dir.join("RTK.md");
         let absolute_ref = codex_rtk_md_ref(codex_dir);
 
-        fs::write(&agents_md, format!("# Team rules\n\n{}\n", absolute_ref)).unwrap();
+        fs::write(&agents_md, format!("# Team rules\n\n{absolute_ref}\n")).unwrap();
         fs::write(&rtk_md, "codex config").unwrap();
 
         let removed = uninstall_codex_at(codex_dir, InitContext::default()).unwrap();
@@ -5340,8 +5326,7 @@ mod tests {
         fs::write(
             &agents_md,
             format!(
-                "# Team rules\n\n{} v2 -->\nOLD RTK STUFF\n{}\n\nMore content",
-                RTK_BLOCK_START, RTK_BLOCK_END
+                "# Team rules\n\n{RTK_BLOCK_START} v2 -->\nOLD RTK STUFF\n{RTK_BLOCK_END}\n\nMore content"
             ),
         )
         .unwrap();
@@ -5584,9 +5569,9 @@ mod tests {
         let serialized = serde_json::to_string(&parsed).unwrap();
 
         // Keys should appear in same order
-        let _original_keys: Vec<&str> = original.split("\"").filter(|s| s.contains(":")).collect();
+        let _original_keys: Vec<&str> = original.split('"').filter(|s| s.contains(':')).collect();
         let _serialized_keys: Vec<&str> =
-            serialized.split("\"").filter(|s| s.contains(":")).collect();
+            serialized.split('"').filter(|s| s.contains(':')).collect();
 
         // Just check that keys exist (preserve_order doesn't guarantee exact order in nested objects)
         assert!(serialized.contains("\"env\""));
@@ -5992,7 +5977,9 @@ mod tests {
     static CWD_LOCK: Mutex<()> = Mutex::new(());
 
     fn with_claude_dir_override<F: FnOnce(&Path)>(tmp: &TempDir, f: F) {
-        let _guard = CLAUDE_DIR_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _guard = CLAUDE_DIR_LOCK
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let claude_dir = tmp.path().join(CLAUDE_DIR);
         fs::create_dir_all(&claude_dir).unwrap();
 
@@ -6006,7 +5993,9 @@ mod tests {
     }
 
     fn with_pi_dir_override<F: FnOnce(&Path)>(tmp: &TempDir, f: F) {
-        let _guard = PI_DIR_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _guard = PI_DIR_LOCK
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let pi_dir = tmp.path().join("pi_agent");
         fs::create_dir_all(&pi_dir).unwrap();
 
@@ -6096,7 +6085,9 @@ mod tests {
     #[test]
     fn test_local_init_no_hook() {
         let tmp = TempDir::new().unwrap();
-        let _cwd_guard = CWD_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _cwd_guard = CWD_LOCK
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let cwd = std::env::current_dir().unwrap();
         std::env::set_current_dir(tmp.path()).unwrap();
 
@@ -6218,8 +6209,7 @@ mod tests {
     #[test]
     fn test_uninstall_preserves_non_rtk_content() {
         let content = format!(
-            "# My Project\n\nSome custom instructions.\n\n{}\n\n## Other Notes\n\nKeep this.",
-            RTK_INSTRUCTIONS
+            "# My Project\n\nSome custom instructions.\n\n{RTK_INSTRUCTIONS}\n\n## Other Notes\n\nKeep this."
         );
 
         let (cleaned, did_remove) = remove_rtk_block(&content);
@@ -6234,7 +6224,7 @@ mod tests {
 
     #[test]
     fn test_uninstall_handles_both_artifacts() {
-        let content = format!("# Config\n\n@RTK.md\n\n{}\n\nMore stuff", RTK_INSTRUCTIONS);
+        let content = format!("# Config\n\n@RTK.md\n\n{RTK_INSTRUCTIONS}\n\nMore stuff");
 
         let after_at_removal: String = content
             .lines()
@@ -6265,7 +6255,7 @@ mod tests {
     #[test]
     fn test_uninstall_integration_preserves_user_content() {
         let user_content = "# My Project Rules\n\nAlways use snake_case.";
-        let installed = format!("{}\n\n{}", user_content, RTK_INSTRUCTIONS);
+        let installed = format!("{user_content}\n\n{RTK_INSTRUCTIONS}");
 
         let (cleaned, did_remove) = remove_rtk_block(&installed);
         assert!(did_remove);
@@ -6297,10 +6287,8 @@ mod tests {
         let tmp = TempDir::new().unwrap();
         with_claude_dir_override(&tmp, |claude_dir| {
             let claude_md = claude_dir.join(CLAUDE_MD);
-            let malformed = format!(
-                "# Existing notes\n\n{}\nincomplete RTK block\n",
-                RTK_BLOCK_START
-            );
+            let malformed =
+                format!("# Existing notes\n\n{RTK_BLOCK_START}\nincomplete RTK block\n");
             fs::write(&claude_md, &malformed).unwrap();
 
             let result = run_claude_md_mode(true, false, InitContext::default());
@@ -6337,7 +6325,9 @@ mod tests {
     #[test]
     fn test_run_pi_mode_local_installs_plugin() {
         let tmp = TempDir::new().unwrap();
-        let _cwd_guard = CWD_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _cwd_guard = CWD_LOCK
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let cwd = std::env::current_dir().unwrap();
         std::env::set_current_dir(tmp.path()).unwrap();
 
@@ -6368,7 +6358,9 @@ mod tests {
     fn test_run_pi_mode_global_creates_plugin_when_dir_absent() {
         let tmp = TempDir::new().unwrap();
         let absent_dir = tmp.path().join("no_such_pi_dir");
-        let _guard = PI_DIR_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _guard = PI_DIR_LOCK
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let orig = std::env::var_os(PI_CODING_AGENT_DIR_ENV);
         std::env::set_var(PI_CODING_AGENT_DIR_ENV, &absent_dir);
 
@@ -6409,7 +6401,9 @@ mod tests {
     #[test]
     fn test_pi_local_uninstall_removes_plugin() {
         let tmp = TempDir::new().unwrap();
-        let _cwd_guard = CWD_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _cwd_guard = CWD_LOCK
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let cwd = std::env::current_dir().unwrap();
         std::env::set_current_dir(tmp.path()).unwrap();
 
@@ -6476,7 +6470,9 @@ mod tests {
     #[test]
     fn test_run_pi_mode_local_dry_run_writes_nothing() {
         let tmp = TempDir::new().unwrap();
-        let _cwd_guard = CWD_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _cwd_guard = CWD_LOCK
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let cwd = std::env::current_dir().unwrap();
         std::env::set_current_dir(tmp.path()).unwrap();
 
@@ -6530,7 +6526,9 @@ mod tests {
     #[test]
     fn test_pi_local_uninstall_dry_run_keeps_plugin() {
         let tmp = TempDir::new().unwrap();
-        let _cwd_guard = CWD_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _cwd_guard = CWD_LOCK
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let cwd = std::env::current_dir().unwrap();
         std::env::set_current_dir(tmp.path()).unwrap();
 
@@ -6638,8 +6636,7 @@ mod tests {
 
         let instructions_path = github_dir.join("copilot-instructions.md");
         let stale = format!(
-            "# Project rules\n\nUse rg.\n\n{}\n# OLD RTK CONTENT\nrtk foo\n{}\n",
-            RTK_BLOCK_START, RTK_BLOCK_END
+            "# Project rules\n\nUse rg.\n\n{RTK_BLOCK_START}\n# OLD RTK CONTENT\nrtk foo\n{RTK_BLOCK_END}\n"
         );
         fs::write(&instructions_path, &stale).unwrap();
 
@@ -6972,7 +6969,7 @@ mod tests {
         fs::create_dir_all(&github_dir).unwrap();
 
         let instructions_path = github_dir.join("copilot-instructions.md");
-        let malformed = format!("# My rules\n\n{}\nincomplete RTK block\n", RTK_BLOCK_START);
+        let malformed = format!("# My rules\n\n{RTK_BLOCK_START}\nincomplete RTK block\n");
         fs::write(&instructions_path, &malformed).unwrap();
 
         let result = run_copilot_at(temp.path(), InitContext::default());
@@ -6997,7 +6994,7 @@ mod tests {
         fs::create_dir_all(&github_dir).unwrap();
 
         let instructions_path = github_dir.join("copilot-instructions.md");
-        let malformed = format!("# My rules\n\n{}\nincomplete RTK block\n", RTK_BLOCK_START);
+        let malformed = format!("# My rules\n\n{RTK_BLOCK_START}\nincomplete RTK block\n");
         fs::write(&instructions_path, &malformed).unwrap();
 
         let hook_path = github_dir.join("hooks").join("rtk-rewrite.json");

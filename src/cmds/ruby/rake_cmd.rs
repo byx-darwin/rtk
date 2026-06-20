@@ -9,6 +9,8 @@ use crate::core::truncate::CAP_WARNINGS;
 use crate::core::utils::{ruby_exec, strip_ansi};
 use anyhow::Result;
 
+use std::fmt::Write;
+
 const MAX_RAKE_FAILURES: usize = CAP_WARNINGS;
 
 /// Decide whether to use `rake test` or `rails test` based on args.
@@ -86,7 +88,7 @@ enum ParseState {
 ///
 /// Minitest produces output like:
 /// ```text
-/// Run options: --seed 12345
+/// Run options: --seed 12_345
 ///
 /// # Running:
 ///
@@ -134,7 +136,6 @@ fn filter_minitest_output(output: &str) -> String {
         match state {
             ParseState::Header | ParseState::Running => {
                 // Skip seed line, blank lines, progress dots
-                continue;
             }
             ParseState::Failures => {
                 if is_failure_header(trimmed) {
@@ -178,20 +179,17 @@ fn build_minitest_summary(summary: &str, failures: &[String]) -> String {
     }
 
     if fail_count == 0 && error_count == 0 {
-        let mut msg = format!("ok rake test: {} runs, 0 failures", runs);
+        let mut msg = format!("ok rake test: {runs} runs, 0 failures");
         if skips > 0 {
-            msg.push_str(&format!(", {} skips", skips));
+            let _ = write!(msg, ", {skips} skips");
         }
         return msg;
     }
 
     let mut result = String::new();
-    result.push_str(&format!(
-        "rake test: {} runs, {} failures, {} errors",
-        runs, fail_count, error_count
-    ));
+    let _ = write!(result, "rake test: {runs} runs, {fail_count} failures, {error_count} errors");
     if skips > 0 {
-        result.push_str(&format!(", {} skips", skips));
+        let _ = write!(result, ", {skips} skips");
     }
     result.push('\n');
 
@@ -205,16 +203,14 @@ fn build_minitest_summary(summary: &str, failures: &[String]) -> String {
         let lines: Vec<&str> = failure.lines().collect();
         // First line is like "  1) Failure:" or "  1) Error:"
         if let Some(header) = lines.first() {
-            result.push_str(&format!("{}. {}\n", i + 1, header.trim()));
+            let _ = writeln!(result, "{}. {}", i + 1, header.trim());
         }
         // Remaining lines contain test name, file:line, assertion message
         for line in lines.iter().skip(1).take(4) {
             let trimmed = line.trim();
             if !trimmed.is_empty() {
-                result.push_str(&format!(
-                    "   {}\n",
-                    crate::core::utils::truncate(trimmed, 120)
-                ));
+                let _ = writeln!(result, "   {}",
+                    crate::core::utils::truncate(trimmed, 120));
             }
         }
         if i < failures.len().min(MAX_RAKE_FAILURES) - 1 {
@@ -223,10 +219,8 @@ fn build_minitest_summary(summary: &str, failures: &[String]) -> String {
     }
 
     if failures.len() > MAX_RAKE_FAILURES {
-        result.push_str(&format!(
-            "\n... +{} more failures\n",
-            failures.len() - MAX_RAKE_FAILURES
-        ));
+        let _ = write!(result, "\n... +{} more failures\n",
+            failures.len() - MAX_RAKE_FAILURES);
     }
 
     result.trim().to_string()
@@ -266,7 +260,7 @@ mod tests {
 
     #[test]
     fn test_filter_minitest_all_pass() {
-        let output = r#"Run options: --seed 12345
+        let output = r"Run options: --seed 12_345
 
 # Running:
 
@@ -274,7 +268,7 @@ mod tests {
 
 Finished in 0.123456s, 64.8 runs/s, 72.9 assertions/s.
 
-8 runs, 9 assertions, 0 failures, 0 errors, 0 skips"#;
+8 runs, 9 assertions, 0 failures, 0 errors, 0 skips";
 
         let result = filter_minitest_output(output);
         assert!(result.contains("ok rake test"));
@@ -284,7 +278,7 @@ Finished in 0.123456s, 64.8 runs/s, 72.9 assertions/s.
 
     #[test]
     fn test_filter_minitest_with_failures() {
-        let output = r#"Run options: --seed 54321
+        let output = r"Run options: --seed 54_321
 
 # Running:
 
@@ -297,7 +291,7 @@ TestSomething#test_that_fails [/path/to/test.rb:15]:
 Expected: true
   Actual: false
 
-7 runs, 7 assertions, 1 failures, 0 errors, 0 skips"#;
+7 runs, 7 assertions, 1 failures, 0 errors, 0 skips";
 
         let result = filter_minitest_output(output);
         assert!(result.contains("1 failures"));
@@ -307,7 +301,7 @@ Expected: true
 
     #[test]
     fn test_filter_minitest_with_errors() {
-        let output = r#"Run options: --seed 99999
+        let output = r"Run options: --seed 99_999
 
 # Running:
 
@@ -320,7 +314,7 @@ TestOther#test_boom [/path/to/test.rb:42]:
 RuntimeError: something went wrong
     /path/to/test.rb:42:in `test_boom'
 
-6 runs, 5 assertions, 0 failures, 1 errors, 0 skips"#;
+6 runs, 5 assertions, 0 failures, 1 errors, 0 skips";
 
         let result = filter_minitest_output(output);
         assert!(result.contains("1 errors"));
@@ -336,7 +330,7 @@ RuntimeError: something went wrong
 
     #[test]
     fn test_filter_minitest_skip() {
-        let output = r#"Run options: --seed 11111
+        let output = r"Run options: --seed 11_111
 
 # Running:
 
@@ -344,7 +338,7 @@ RuntimeError: something went wrong
 
 Finished in 0.100000s, 50.0 runs/s
 
-5 runs, 4 assertions, 0 failures, 0 errors, 1 skips"#;
+5 runs, 4 assertions, 0 failures, 0 errors, 1 skips";
 
         let result = filter_minitest_output(output);
         assert!(result.contains("ok rake test"));
@@ -360,12 +354,11 @@ Finished in 0.100000s, 50.0 runs/s
             );
         }
         let output = format!(
-            "Run options: --seed 12345\n\n\
+            "Run options: --seed 12_345\n\n\
              # Running:\n\n\
-             {}\n\
+             {dots}\n\
              Finished in 2.345678s, 213.4 runs/s, 428.7 assertions/s.\n\n\
-             500 runs, 1003 assertions, 0 failures, 0 errors, 0 skips",
-            dots
+             500 runs, 1003 assertions, 0 failures, 0 errors, 0 skips"
         );
 
         let input_tokens = count_tokens(&output);
@@ -375,10 +368,7 @@ Finished in 0.100000s, 50.0 runs/s
         let savings = 100.0 - (output_tokens as f64 / input_tokens as f64 * 100.0);
         assert!(
             savings >= 80.0,
-            "Expected >= 80% savings, got {:.1}% (input: {}, output: {})",
-            savings,
-            input_tokens,
-            output_tokens
+            "Expected >= 80% savings, got {savings:.1}% (input: {input_tokens}, output: {output_tokens})"
         );
     }
 
@@ -401,7 +391,7 @@ Finished in 0.100000s, 50.0 runs/s
 
     #[test]
     fn test_filter_minitest_multiple_failures() {
-        let output = r#"Run options: --seed 77777
+        let output = r#"Run options: --seed 77_777
 
 # Running:
 
@@ -435,7 +425,7 @@ NoMethodError: undefined method `blah'
 
     #[test]
     fn test_filter_minitest_reporters_format() {
-        let output = "Started with run options --seed 37764\n\n\
+        let output = "Started with run options --seed 37_764\n\n\
             Progress: |========================================|\n\n\
             Finished in 5.79938s\n\
             57 tests, 378 assertions, 0 failures, 0 errors, 0 skips";
@@ -448,7 +438,7 @@ NoMethodError: undefined method `blah'
 
     #[test]
     fn test_filter_minitest_with_ansi() {
-        let output = "\x1b[32mRun options: --seed 12345\x1b[0m\n\n\
+        let output = "\x1b[32mRun options: --seed 12_345\x1b[0m\n\n\
             # Running:\n\n\
             \x1b[32m....\x1b[0m\n\n\
             Finished in 0.1s, 40.0 runs/s\n\n\
@@ -517,7 +507,7 @@ NoMethodError: undefined method `blah'
 
     #[test]
     fn test_select_runner_flags_not_counted_as_files() {
-        let (tool, _) = select_runner(&args("test --verbose --seed 12345"));
+        let (tool, _) = select_runner(&args("test --verbose --seed 12_345"));
         assert_eq!(tool, "rake");
     }
 
@@ -528,6 +518,6 @@ NoMethodError: undefined method `blah'
         assert!(looks_like_test_path("spec/models/post_spec.rb"));
         assert!(looks_like_test_path("my_file.rb"));
         assert!(!looks_like_test_path("--verbose"));
-        assert!(!looks_like_test_path("12345"));
+        assert!(!looks_like_test_path("12_345"));
     }
 }

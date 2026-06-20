@@ -12,6 +12,8 @@ use std::ffi::OsString;
 use std::process::Command;
 use std::process::Stdio;
 
+use std::fmt::Write;
+
 #[derive(Debug, Clone)]
 pub enum GitCommand {
     Diff,
@@ -195,7 +197,7 @@ fn run_diff(
     if !diff_result.stdout.is_empty() {
         println!("\nChanges:");
         let compacted = compact_diff(&diff_result.stdout, max_lines.unwrap_or(500));
-        println!("{}", compacted);
+        println!("{compacted}");
         final_output.push_str("\nChanges:\n");
         final_output.push_str(&compacted);
     }
@@ -290,7 +292,7 @@ fn run_show(
     let stat_result = exec_capture(&mut stat_cmd).context("Failed to run git show --stat")?;
     let stat_text = stat_result.stdout.trim();
     if !stat_text.is_empty() {
-        println!("{}", stat_text);
+        println!("{stat_text}");
     }
 
     // Step 3: compacted diff
@@ -308,8 +310,8 @@ fn run_show(
             println!("\nChanges:");
         }
         let compacted = compact_diff(diff_text, max_lines.unwrap_or(500));
-        println!("{}", compacted);
-        final_output.push_str(&format!("\n{}", compacted));
+        println!("{compacted}");
+        let _ = write!(final_output, "\n{compacted}");
     }
 
     timer.track(
@@ -334,7 +336,7 @@ pub(crate) fn compact_diff(diff: &str, max_lines: usize) -> String {
     let mut removed = 0;
     let mut in_hunk = false;
     let mut hunk_shown = 0;
-    let mut hunk_skipped = 0usize;
+    let mut hunk_skipped = 0_usize;
     let max_hunk_lines = 100;
     let mut was_truncated = false;
 
@@ -342,15 +344,15 @@ pub(crate) fn compact_diff(diff: &str, max_lines: usize) -> String {
         if line.starts_with("diff --git") {
             // Flush hunk truncation before starting a new file
             if hunk_skipped > 0 {
-                result.push(format!("  ... ({} lines truncated)", hunk_skipped));
+                result.push(format!("  ... ({hunk_skipped} lines truncated)"));
                 was_truncated = true;
                 hunk_skipped = 0;
             }
             if !current_file.is_empty() && (added > 0 || removed > 0) {
-                result.push(format!("  +{} -{}", added, removed));
+                result.push(format!("  +{added} -{removed}"));
             }
             current_file = line.split(" b/").nth(1).unwrap_or("unknown").to_string();
-            result.push(format!("\n{}", current_file));
+            result.push(format!("\n{current_file}"));
             added = 0;
             removed = 0;
             in_hunk = false;
@@ -358,7 +360,7 @@ pub(crate) fn compact_diff(diff: &str, max_lines: usize) -> String {
         } else if line.starts_with("@@") {
             // Flush hunk truncation before starting a new hunk
             if hunk_skipped > 0 {
-                result.push(format!("  ... ({} lines truncated)", hunk_skipped));
+                result.push(format!("  ... ({hunk_skipped} lines truncated)"));
                 was_truncated = true;
                 hunk_skipped = 0;
             }
@@ -366,12 +368,12 @@ pub(crate) fn compact_diff(diff: &str, max_lines: usize) -> String {
             hunk_shown = 0;
             // Preserve the full unified diff hunk header, including trailing
             // function / symbol context after the second @@ marker.
-            result.push(format!("  {}", line));
+            result.push(format!("  {line}"));
         } else if in_hunk {
             if line.starts_with('+') && !line.starts_with("+++") {
                 added += 1;
                 if hunk_shown < max_hunk_lines {
-                    result.push(format!("  {}", line));
+                    result.push(format!("  {line}"));
                     hunk_shown += 1;
                 } else {
                     hunk_skipped += 1;
@@ -379,15 +381,15 @@ pub(crate) fn compact_diff(diff: &str, max_lines: usize) -> String {
             } else if line.starts_with('-') && !line.starts_with("---") {
                 removed += 1;
                 if hunk_shown < max_hunk_lines {
-                    result.push(format!("  {}", line));
+                    result.push(format!("  {line}"));
                     hunk_shown += 1;
                 } else {
                     hunk_skipped += 1;
                 }
-            } else if hunk_shown < max_hunk_lines && !line.starts_with("\\") {
+            } else if hunk_shown < max_hunk_lines && !line.starts_with('\\') {
                 // Context line
                 if hunk_shown > 0 {
-                    result.push(format!("  {}", line));
+                    result.push(format!("  {line}"));
                     hunk_shown += 1;
                 }
             }
@@ -402,12 +404,12 @@ pub(crate) fn compact_diff(diff: &str, max_lines: usize) -> String {
 
     // Flush last hunk
     if hunk_skipped > 0 {
-        result.push(format!("  ... ({} lines truncated)", hunk_skipped));
+        result.push(format!("  ... ({hunk_skipped} lines truncated)"));
         was_truncated = true;
     }
 
     if !current_file.is_empty() && (added > 0 || removed > 0) {
-        result.push(format!("  +{} -{}", added, removed));
+        result.push(format!("  +{added} -{removed}"));
     }
 
     if was_truncated {
@@ -489,7 +491,7 @@ fn run_log(
 
     // Post-process: truncate long messages, cap lines only if RTK set the default
     let filtered = filter_log_output(&result.stdout, limit, user_set_limit, has_format_flag);
-    println!("{}", filtered);
+    println!("{filtered}");
 
     timer.track(
         &format!("git log {}", args.join(" ")),
@@ -585,7 +587,7 @@ pub(crate) fn filter_log_output(
         };
         // Remaining lines are the body — keep up to 3 non-empty, non-trailer lines
         let all_body_lines: Vec<&str> = lines
-            .map(|l| l.trim())
+            .map(str::trim)
             .filter(|l| {
                 !l.is_empty()
                     && !l.starts_with("Signed-off-by:")
@@ -600,10 +602,10 @@ pub(crate) fn filter_log_output(
         } else {
             let mut entry = header;
             for body in body_lines {
-                entry.push_str(&format!("\n  {}", truncate_line(body, truncate_width)));
+                let _ = write!(entry, "\n  {}", truncate_line(body, truncate_width));
             }
             if body_omitted > 0 {
-                entry.push_str(&format!("\n  [+{} lines omitted]", body_omitted));
+                let _ = write!(entry, "\n  [+{body_omitted} lines omitted]");
             }
             result.push(entry);
         }
@@ -616,7 +618,7 @@ pub(crate) fn filter_log_output(
 fn truncate_line(line: &str, width: usize) -> String {
     if line.chars().count() > width {
         let truncated: String = line.chars().take(width - 3).collect();
-        format!("{}...", truncated)
+        format!("{truncated}...")
     } else {
         line.to_string()
     }
@@ -646,7 +648,7 @@ fn format_status_inner(porcelain: &str, detached: Option<&str>) -> String {
         if branch_line.starts_with("##") {
             let branch = branch_line.trim_start_matches("## ");
             let display = detached.unwrap_or(branch);
-            output.push(format!("* {}", display));
+            output.push(format!("* {display}"));
         } else {
             output.push((*branch_line).to_string());
         }
@@ -840,7 +842,7 @@ fn run_status(args: &[String], verbose: u8, global_args: &[String]) -> Result<i3
 
         // Apply minimal filtering: strip ANSI, remove hints, empty lines
         let filtered = filter_status_with_args(&result.stdout);
-        print!("{}", filtered);
+        print!("{filtered}");
 
         timer.track(
             &format!("git status {}", args.join(" ")),
@@ -864,7 +866,7 @@ fn run_status(args: &[String], verbose: u8, global_args: &[String]) -> Result<i3
 
     if !result.stderr.is_empty() && result.stderr.contains("not a git repository") {
         let message = "Not a git repository".to_string();
-        eprintln!("{}", message);
+        eprintln!("{message}");
         let original_cmd = if args.is_empty() {
             "git status".to_string()
         } else {
@@ -888,11 +890,11 @@ fn run_status(args: &[String], verbose: u8, global_args: &[String]) -> Result<i3
     // plain-status output we already captured for tracking. Porcelain omits it
     // and hiding it misleads the user about the true repo state.
     let final_output = match extract_state_header(&raw_output) {
-        Some(state) => format!("{}\n{}", state, formatted),
+        Some(state) => format!("{state}\n{formatted}"),
         None => formatted,
     };
 
-    println!("{}", final_output);
+    println!("{final_output}");
 
     let original_cmd = if args.is_empty() {
         "git status".to_string()
@@ -950,12 +952,12 @@ fn run_add(args: &[String], verbose: u8, global_args: &[String]) -> Result<i32> 
             if short.is_empty() {
                 "ok".to_string()
             } else {
-                format!("ok {}", short)
+                format!("ok {short}")
             }
         };
 
         if !compact.is_empty() {
-            println!("{}", compact);
+            println!("{compact}");
         }
 
         timer.track(
@@ -996,7 +998,7 @@ fn parse_commit_output(line: &str) -> String {
         let hash = bracket_content.split_whitespace().next_back().unwrap_or("");
         if !hash.is_empty() && hash.len() >= 7 {
             let short_hash: String = hash.chars().take(7).collect();
-            format!("ok {}", short_hash)
+            format!("ok {short_hash}")
         } else {
             "ok".to_string()
         }
@@ -1011,7 +1013,7 @@ fn run_commit(args: &[String], verbose: u8, global_args: &[String]) -> Result<i3
     let original_cmd = format!("git commit {}", args.join(" "));
 
     if verbose > 0 {
-        eprintln!("{}", original_cmd);
+        eprintln!("{original_cmd}");
     }
 
     let output = build_commit_command(args, global_args)
@@ -1022,7 +1024,7 @@ fn run_commit(args: &[String], verbose: u8, global_args: &[String]) -> Result<i3
     let stdout = String::from_utf8_lossy(&output.stdout);
     let stderr = String::from_utf8_lossy(&output.stderr);
     let exit_code = exit_code_from_output(&output, "git commit");
-    let raw_output = format!("{}\n{}", stdout, stderr);
+    let raw_output = format!("{stdout}\n{stderr}");
 
     if output.status.success() {
         // Extract commit hash from output like "[main abc1234] message"
@@ -1034,7 +1036,7 @@ fn run_commit(args: &[String], verbose: u8, global_args: &[String]) -> Result<i3
             "ok".to_string()
         };
 
-        println!("{}", compact);
+        println!("{compact}");
 
         timer.track(&original_cmd, "rtk git commit", &raw_output, &compact);
     } else if stderr.contains("nothing to commit") || stdout.contains("nothing to commit") {
@@ -1047,10 +1049,10 @@ fn run_commit(args: &[String], verbose: u8, global_args: &[String]) -> Result<i3
         );
     } else {
         if !stderr.trim().is_empty() {
-            eprint!("{}", stderr);
+            eprint!("{stderr}");
         }
         if !stdout.trim().is_empty() {
-            eprint!("{}", stdout);
+            eprint!("{stdout}");
         }
         timer.track(&original_cmd, "rtk git commit", &raw_output, &raw_output);
         return Ok(exit_code);
@@ -1107,11 +1109,11 @@ impl LineHandler for GitPushLineHandler {
         let summary = if self.up_to_date {
             "ok (up-to-date)".to_string()
         } else if let Some(dest) = &self.pushed_ref {
-            format!("ok {}", dest)
+            format!("ok {dest}")
         } else {
             "ok".to_string()
         };
-        Some(format!("{}\n", summary))
+        Some(format!("{summary}\n"))
     }
 }
 
@@ -1139,7 +1141,7 @@ fn run_push(args: &[String], verbose: u8, global_args: &[String]) -> Result<i32>
 
     timer.track(
         &cmd_label,
-        &format!("rtk {}", cmd_label),
+        &format!("rtk {cmd_label}"),
         &result.raw,
         &result.filtered,
     );
@@ -1204,13 +1206,13 @@ fn run_pull(args: &[String], verbose: u8, global_args: &[String]) -> Result<i32>
             }
 
             if files > 0 {
-                format!("ok {} files +{} -{}", files, insertions, deletions)
+                format!("ok {files} files +{insertions} -{deletions}")
             } else {
                 "ok".to_string()
             }
         };
 
-        println!("{}", compact);
+        println!("{compact}");
 
         timer.track(
             &format!("git pull {}", args.join(" ")),
@@ -1298,7 +1300,7 @@ fn run_branch(args: &[String], verbose: u8, global_args: &[String]) -> Result<i3
         );
 
         if result.success() {
-            println!("{}", trimmed);
+            println!("{trimmed}");
         } else {
             eprintln!("FAILED: git branch {}", args.join(" "));
             if !result.stderr.trim().is_empty() {
@@ -1370,7 +1372,7 @@ fn run_branch(args: &[String], verbose: u8, global_args: &[String]) -> Result<i3
     }
 
     let filtered = filter_branch_output(&result.stdout);
-    println!("{}", filtered);
+    println!("{filtered}");
 
     timer.track(
         &format!("git branch {}", args.join(" ")),
@@ -1412,11 +1414,11 @@ fn filter_branch_output(output: &str) -> String {
     }
 
     let mut result = Vec::new();
-    result.push(format!("* {}", current));
+    result.push(format!("* {current}"));
 
     if !local.is_empty() {
         for b in &local {
-            result.push(format!("  {}", b));
+            result.push(format!("  {b}"));
         }
     }
 
@@ -1429,7 +1431,7 @@ fn filter_branch_output(output: &str) -> String {
             const MAX_REMOTE_BRANCHES: usize = CAP_WARNINGS;
             result.push(format!("  remote-only ({}):", remote_only.len()));
             for b in remote_only.iter().take(MAX_REMOTE_BRANCHES) {
-                result.push(format!("    {}", b));
+                result.push(format!("    {b}"));
             }
             if remote_only.len() > MAX_REMOTE_BRANCHES {
                 result.push(format!(
@@ -1475,12 +1477,12 @@ fn run_fetch(args: &[String], verbose: u8, global_args: &[String]) -> Result<i32
         .count();
 
     let msg = if new_refs > 0 {
-        format!("ok fetched ({} new refs)", new_refs)
+        format!("ok fetched ({new_refs} new refs)")
     } else {
         "ok fetched".to_string()
     };
 
-    println!("{}", msg);
+    println!("{msg}");
     timer.track("git fetch", "rtk git fetch", &raw, &msg);
 
     Ok(0)
@@ -1491,7 +1493,7 @@ fn run_fetch(args: &[String], verbose: u8, global_args: &[String]) -> Result<i32
 /// - For other operations: uses "ok stash <subcommand>" format
 fn format_stash_message(subcommand: Option<&str>, result: &CaptureResult) -> String {
     match subcommand {
-        None | Some("push") | Some("save") => {
+        None | Some("push" | "save") => {
             // A successful stash collapses to "ok stashed" (the WIP ref/sha git
             // prints isn't needed to `git stash pop`). But a no-op must NOT look
             // like success — pass git's "No local changes to save" through so the
@@ -1502,7 +1504,7 @@ fn format_stash_message(subcommand: Option<&str>, result: &CaptureResult) -> Str
                 "ok stashed".to_string()
             }
         }
-        Some(sub) => format!("ok stash {}", sub),
+        Some(sub) => format!("ok stash {sub}"),
     }
 }
 
@@ -1515,7 +1517,7 @@ fn run_stash(
     let timer = tracking::TimedExecution::start();
 
     if verbose > 0 {
-        eprintln!("git stash {:?}", subcommand);
+        eprintln!("git stash {subcommand:?}");
     }
 
     match subcommand {
@@ -1526,13 +1528,13 @@ fn run_stash(
 
             if result.stdout.trim().is_empty() {
                 let msg = "No stashes";
-                println!("{}", msg);
+                println!("{msg}");
                 timer.track("git stash list", "rtk git stash list", &result.stdout, msg);
                 return Ok(0);
             }
 
             let filtered = filter_stash_list(&result.stdout);
-            println!("{}", filtered);
+            println!("{filtered}");
             timer.track(
                 "git stash list",
                 "rtk git stash list",
@@ -1550,11 +1552,11 @@ fn run_stash(
 
             let filtered = if result.stdout.trim().is_empty() {
                 let msg = "Empty stash";
-                println!("{}", msg);
+                println!("{msg}");
                 msg.to_string()
             } else {
                 let compacted = compact_diff(&result.stdout, 100);
-                println!("{}", compacted);
+                println!("{compacted}");
                 compacted
             };
 
@@ -1565,8 +1567,8 @@ fn run_stash(
                 &filtered,
             );
         }
-        Some("apply") | Some("branch") | Some("clear") | Some("create") | Some("drop")
-        | Some("export") | Some("import") | Some("pop") | Some("store") => {
+        Some("apply" | "branch" | "clear" | "create" | "drop" | "export" | "import" |
+"pop" | "store") => {
             let sub = subcommand.unwrap();
             let mut cmd = git_cmd(global_args);
             cmd.args(["stash", sub]);
@@ -1578,10 +1580,10 @@ fn run_stash(
 
             let msg = if result.success() {
                 let msg = format_stash_message(subcommand, &result);
-                println!("{}", msg);
+                println!("{msg}");
                 msg
             } else {
-                eprintln!("FAILED: git stash {}", sub);
+                eprintln!("FAILED: git stash {sub}");
                 if !result.stderr.trim().is_empty() {
                     eprintln!("{}", result.stderr);
                 }
@@ -1589,8 +1591,8 @@ fn run_stash(
             };
 
             timer.track(
-                &format!("git stash {}", sub),
-                &format!("rtk git stash {}", sub),
+                &format!("git stash {sub}"),
+                &format!("rtk git stash {sub}"),
                 &combined,
                 &msg,
             );
@@ -1620,10 +1622,10 @@ fn run_stash(
 
             let msg = if result.success() {
                 let msg = format_stash_message(subcommand, &result);
-                println!("{}", msg);
+                println!("{msg}");
                 msg
             } else {
-                eprintln!("FAILED: git stash {}", sub);
+                eprintln!("FAILED: git stash {sub}");
                 if !result.stderr.trim().is_empty() {
                     eprintln!("{}", result.stderr);
                 }
@@ -1631,8 +1633,8 @@ fn run_stash(
             };
 
             timer.track(
-                &format!("git stash {}", sub),
-                &format!("rtk git stash {}", sub),
+                &format!("git stash {sub}"),
+                &format!("rtk git stash {sub}"),
                 &combined,
                 &msg,
             );
@@ -1659,7 +1661,7 @@ fn filter_stash_list(output: &str) -> String {
             } else {
                 rest.trim()
             };
-            result.push(format!("{}: {}", index, message));
+            result.push(format!("{index}: {message}"));
         } else {
             result.push(line.to_string());
         }
@@ -1715,7 +1717,7 @@ fn run_worktree(args: &[String], verbose: u8, global_args: &[String]) -> Result<
     let result = exec_capture(&mut cmd).context("Failed to run git worktree list")?;
 
     let filtered = filter_worktree_list(&result.stdout);
-    println!("{}", filtered);
+    println!("{filtered}");
     timer.track(
         "git worktree list",
         "rtk git worktree",
@@ -1745,7 +1747,7 @@ fn filter_worktree_list(output: &str) -> String {
             }
             let hash = parts[1];
             let branch = parts[2..].join(" ");
-            result.push(format!("{} {} {}", path, hash, branch));
+            result.push(format!("{path} {hash} {branch}"));
         } else {
             result.push(line.to_string());
         }
@@ -1758,7 +1760,7 @@ pub fn run_passthrough(args: &[OsString], global_args: &[String], verbose: u8) -
     let timer = tracking::TimedExecution::start();
 
     if verbose > 0 {
-        eprintln!("git passthrough: {:?}", args);
+        eprintln!("git passthrough: {args:?}");
     }
     let status = git_cmd(global_args)
         .args(args)
@@ -1767,8 +1769,8 @@ pub fn run_passthrough(args: &[OsString], global_args: &[String], verbose: u8) -
 
     let args_str = tracking::args_display(args);
     timer.track_passthrough(
-        &format!("git {}", args_str),
-        &format!("rtk git {} (passthrough)", args_str),
+        &format!("git {args_str}"),
+        &format!("rtk git {args_str} (passthrough)"),
     );
 
     if !status.success() {
@@ -1906,7 +1908,7 @@ mod tests {
 "#;
         let result = compact_diff(diff, 100);
         assert!(result.contains("foo.rs"));
-        assert!(result.contains("+"));
+        assert!(result.contains('+'));
     }
 
     #[test]
@@ -1922,8 +1924,7 @@ mod tests {
         let result = compact_diff(diff, 100);
         assert!(
             result.contains("@@ -10,3 +10,4 @@ fn important_context() {"),
-            "Expected full hunk header with trailing context, got:\n{}",
-            result
+            "Expected full hunk header with trailing context, got:\n{result}"
         );
     }
 
@@ -1934,7 +1935,7 @@ mod tests {
             "diff --git a/big.rs b/big.rs\n--- a/big.rs\n+++ b/big.rs\n@@ -1,25 +1,25 @@\n"
                 .to_string();
         for i in 1..=25 {
-            diff.push_str(&format!("+line{}\n", i));
+            let _ = writeln!(diff, "+line{i}");
         }
         let result = compact_diff(&diff, 500);
         assert!(
@@ -1949,9 +1950,9 @@ mod tests {
         // Build a diff with 150 output result lines across multiple files — should NOT be cut at 100
         let mut diff = String::new();
         for f in 1..=5 {
-            diff.push_str(&format!("diff --git a/file{f}.rs b/file{f}.rs\n--- a/file{f}.rs\n+++ b/file{f}.rs\n@@ -1,20 +1,20 @@\n"));
+            let _ = writeln!(diff, "diff --git a/file{f}.rs b/file{f}.rs\n--- a/file{f}.rs\n+++ b/file{f}.rs\n@@ -1,20 +1,20 @@");
             for i in 1..=20 {
-                diff.push_str(&format!("+line{f}_{i}\n"));
+                let _ = writeln!(diff, "+line{f}_{i}");
             }
         }
         let result = compact_diff(&diff, 500);
@@ -1999,30 +2000,24 @@ mod tests {
         assert!(result.contains("develop"));
         assert!(
             result.contains("feature-x"),
-            "origin branch shown: {}",
-            result
+            "origin branch shown: {result}"
         );
         assert!(
             result.contains("release-v3"),
-            "upstream branch shown: {}",
-            result
+            "upstream branch shown: {result}"
         );
         assert!(
             result.contains("experiment"),
-            "fork branch shown: {}",
-            result
+            "fork branch shown: {result}"
         );
         assert!(
             !result.contains("remotes/"),
-            "remote prefix stripped: {}",
-            result
+            "remote prefix stripped: {result}"
         );
         let main_count = result.matches("main").count();
         assert!(
             main_count <= 2,
-            "main deduplicated across remotes (found {} occurrences): {}",
-            main_count,
-            result
+            "main deduplicated across remotes (found {main_count} occurrences): {result}"
         );
     }
 
@@ -2129,19 +2124,18 @@ mod tests {
         assert!(result.contains("?? tmp/nested/d.txt"));
         assert!(
             result.lines().all(|line| line != "?? tmp/"),
-            "Nested untracked files must not collapse back to a directory marker:\n{}",
-            result
+            "Nested untracked files must not collapse back to a directory marker:\n{result}"
         );
     }
 
     #[test]
     fn test_format_status_output_mixed_changes() {
-        let porcelain = r#"## main
+        let porcelain = r"## main
 M  staged.rs
  M modified.rs
 A  added.rs
 ?? untracked.txt
-"#;
+";
         let result = format_status_output(porcelain);
         assert!(result.contains("* main"));
         assert!(result.contains("M  staged.rs"));
@@ -2217,7 +2211,7 @@ A  added.rs
     #[test]
     fn test_filter_log_output_cap_lines() {
         let output = (0..20)
-            .map(|i| format!("hash{} message {} (1 day ago) <author>\n\n---END---", i, i))
+            .map(|i| format!("hash{i} message {i} (1 day ago) <author>\n\n---END---"))
             .collect::<Vec<_>>()
             .join("\n");
         let result = filter_log_output(&output, 5, false, false);
@@ -2228,7 +2222,7 @@ A  added.rs
     fn test_filter_log_output_user_limit_no_cap() {
         // When user explicitly passes -N, all N lines should be returned (no re-truncation)
         let output = (0..20)
-            .map(|i| format!("hash{} message {} (1 day ago) <author>\n\n---END---", i, i))
+            .map(|i| format!("hash{i} message {i} (1 day ago) <author>\n\n---END---"))
             .collect::<Vec<_>>()
             .join("\n");
         let result = filter_log_output(&output, 20, true, false);
@@ -2300,8 +2294,7 @@ A  added.rs
         let input = (0..20)
             .map(|i| {
                 format!(
-                    "commit abc123{:02x}\nAuthor: User Name <user@example.com>\nDate:   Mon Mar 10 10:00:00 2026 +0000\n\n    fix: commit message number {}\n\n    Extended body with details about the change.\n",
-                    i, i
+                    "commit abc123{i:02x}\nAuthor: User Name <user@example.com>\nDate:   Mon Mar 10 10:00:00 2026 +0000\n\n    fix: commit message number {i}\n\n    Extended body with details about the change.\n"
                 )
             })
             .collect::<Vec<_>>()
@@ -2310,8 +2303,7 @@ A  added.rs
         let savings = 100.0 - (count_tokens(&output) as f64 / count_tokens(&input) as f64 * 100.0);
         assert!(
             savings >= 60.0,
-            "Expected ≥60% token savings, got {:.1}%",
-            savings
+            "Expected ≥60% token savings, got {savings:.1}%"
         );
     }
 
@@ -2328,7 +2320,7 @@ Changes not staged for commit:
 no changes added to commit (use "git add" and/or "git commit -a")
 "#;
         let result = filter_status_with_args(output);
-        eprintln!("Result:\n{}", result);
+        eprintln!("Result:\n{result}");
         assert!(result.contains("On branch main"));
         assert!(result.contains("modified:   src/main.rs"));
         assert!(
@@ -2430,7 +2422,7 @@ no changes added to commit (use "git add" and/or "git commit -a")
     }
 
     /// Regression test: --oneline and other user format flags must preserve all commits.
-    /// Before fix, filter_log_output split on ---END--- which doesn't exist when
+    /// Before fix, `filter_log_output` split on ---END--- which doesn't exist when
     /// the user specifies their own format, resulting in only 2 commits surviving.
     #[test]
     fn test_filter_log_output_user_format_oneline() {
@@ -2468,7 +2460,7 @@ no changes added to commit (use "git add" and/or "git commit -a")
     /// Before fix, positional args fell into list mode which added `-a`,
     /// turning creation into a pattern-filtered listing (silent no-op).
     #[test]
-    #[ignore] // Integration test: requires git repo
+    #[ignore = "integration test requires real git repo"] // Integration test: requires git repo
     fn test_branch_creation_not_swallowed() {
         let branch = "test-rtk-create-branch-regression";
         // Create branch via run_branch
@@ -2481,8 +2473,7 @@ no changes added to commit (use "git add" and/or "git commit -a")
         let stdout = String::from_utf8_lossy(&output.stdout);
         assert!(
             stdout.contains(branch),
-            "Branch '{}' was not created. run_branch silently swallowed the creation.",
-            branch
+            "Branch '{branch}' was not created. run_branch silently swallowed the creation."
         );
         // Cleanup
         let _ = Command::new("git").args(["branch", "-d", branch]).output();
@@ -2490,7 +2481,7 @@ no changes added to commit (use "git add" and/or "git commit -a")
 
     /// Regression test: `git branch <name> <commit>` must create from commit.
     #[test]
-    #[ignore] // Integration test: requires git repo
+    #[ignore = "integration test requires real git repo"] // Integration test: requires git repo
     fn test_branch_creation_from_commit() {
         let branch = "test-rtk-create-from-commit";
         run_branch(&[branch.to_string(), "HEAD".to_string()], 0, &[])
@@ -2502,8 +2493,7 @@ no changes added to commit (use "git add" and/or "git commit -a")
         let stdout = String::from_utf8_lossy(&output.stdout);
         assert!(
             stdout.contains(branch),
-            "Branch '{}' was not created from commit.",
-            branch
+            "Branch '{branch}' was not created from commit."
         );
         let _ = Command::new("git").args(["branch", "-d", branch]).output();
     }
@@ -2572,7 +2562,7 @@ no changes added to commit (use "git add" and/or "git commit -a")
     }
 
     #[test]
-    #[ignore] // Requires `cargo build` first — run with `cargo test --ignored`
+    #[ignore = "integration test requires real git repo"] // Requires `cargo build` first — run with `cargo test --ignored`
     fn test_git_status_not_a_repo_exits_nonzero() {
         // Run rtk git status in a directory that is not a git repo
         let tmp = std::env::temp_dir().join("rtk_test_not_a_repo");
@@ -2585,8 +2575,7 @@ no changes added to commit (use "git add" and/or "git commit -a")
             .join("rtk");
         assert!(
             bin_path.exists(),
-            "Debug binary not found at {:?} — run `cargo build` first",
-            bin_path
+            "Debug binary not found at {bin_path:?} — run `cargo build` first"
         );
         let output = std::process::Command::new(&bin_path)
             .args(["git", "status"])
@@ -2606,9 +2595,7 @@ no changes added to commit (use "git add" and/or "git commit -a")
         let stdout = String::from_utf8_lossy(&output.stdout);
         assert!(
             stderr.to_lowercase().contains("not a git repository"),
-            "Expected 'not a git repository' on stderr, got stderr={:?}, stdout={:?}",
-            stderr,
-            stdout
+            "Expected 'not a git repository' on stderr, got stderr={stderr:?}, stdout={stdout:?}"
         );
 
         let _ = std::fs::remove_dir_all(&tmp);
@@ -2620,23 +2607,20 @@ no changes added to commit (use "git add" and/or "git commit -a")
     fn test_format_status_output_shows_every_file_when_many_are_dirty() {
         let mut porcelain = String::from("## main...origin/main\n");
         for i in 0..25 {
-            porcelain.push_str(&format!("M  staged_file_{}.rs\n", i));
+            let _ = writeln!(porcelain, "M  staged_file_{i}.rs");
         }
         let result = format_status_output(&porcelain);
         assert!(
             result.contains("staged_file_24.rs"),
-            "Expected the last staged file to remain visible, got:\n{}",
-            result
+            "Expected the last staged file to remain visible, got:\n{result}"
         );
         assert!(
             result.lines().count() == 26,
-            "Expected branch + all 25 staged files, got:\n{}",
-            result
+            "Expected branch + all 25 staged files, got:\n{result}"
         );
         assert!(
             !result.contains("... +"),
-            "Status output must not hide dirty paths behind overflow markers:\n{}",
-            result
+            "Status output must not hide dirty paths behind overflow markers:\n{result}"
         );
     }
 
@@ -2650,13 +2634,12 @@ no changes added to commit (use "git add" and/or "git commit -a")
         diff.push_str("+++ b/large.rs\n");
         diff.push_str("@@ -1,150 +1,150 @@\n");
         for i in 0..110 {
-            diff.push_str(&format!("+added line {}\n", i));
+            let _ = writeln!(diff, "+added line {i}");
         }
         let result = compact_diff(&diff, 500);
         assert!(
             result.contains("[full diff: rtk git diff --no-compact]"),
-            "Expected recovery hint when hunk is truncated, got:\n{}",
-            result
+            "Expected recovery hint when hunk is truncated, got:\n{result}"
         );
     }
 
@@ -2668,13 +2651,12 @@ no changes added to commit (use "git add" and/or "git commit -a")
             "diff --git a/large.rs b/large.rs\n--- a/large.rs\n+++ b/large.rs\n@@ -1,150 +1,150 @@\n",
         );
         for i in 0..150 {
-            diff.push_str(&format!("+line {}\n", i));
+            let _ = writeln!(diff, "+line {i}");
         }
         let result = compact_diff(&diff, 500);
         assert!(
             result.contains("50 lines truncated"),
-            "Expected '50 lines truncated' (150 - 100 = 50), got:\n{}",
-            result
+            "Expected '50 lines truncated' (150 - 100 = 50), got:\n{result}"
         );
     }
 
@@ -2711,18 +2693,16 @@ no changes added to commit (use "git add" and/or "git commit -a")
     fn test_filter_log_output_body_omission_indicator() {
         // Commit with 6 meaningful body lines: only 3 shown, must signal "+3 lines omitted"
         let body_lines = (1..=6)
-            .map(|i| format!("body line {}", i))
+            .map(|i| format!("body line {i}"))
             .collect::<Vec<_>>()
             .join("\n");
         let output = format!(
-            "abc1234 feat: big change (1 day ago) <author>\n{}\n---END---\n",
-            body_lines
+            "abc1234 feat: big change (1 day ago) <author>\n{body_lines}\n---END---\n"
         );
         let result = filter_log_output(&output, 10, false, false);
         assert!(
             result.contains("+3 lines omitted"),
-            "Expected '+3 lines omitted' when 6 body lines truncated to 3, got:\n{}",
-            result
+            "Expected '+3 lines omitted' when 6 body lines truncated to 3, got:\n{result}"
         );
     }
 
@@ -2758,14 +2738,12 @@ To https://github.com/foo/bar.git
         for prefix in GIT_PUSH_NOISE_PREFIXES {
             assert!(
                 !result.contains(prefix),
-                "noise prefix '{}' leaked through, got: {}",
-                prefix,
-                result
+                "noise prefix '{prefix}' leaked through, got: {result}"
             );
         }
         assert!(result.contains("To https://github.com/foo/bar.git"));
         assert!(result.contains("master -> master"));
-        assert!(result.ends_with("ok master\n"), "got: {}", result);
+        assert!(result.ends_with("ok master\n"), "got: {result}");
     }
 
     #[test]
@@ -2773,7 +2751,7 @@ To https://github.com/foo/bar.git
         let input = "Everything up-to-date\n";
         let result = run_push_filter(input, 0);
         assert!(result.contains("Everything up-to-date"));
-        assert!(result.ends_with("ok (up-to-date)\n"), "got: {}", result);
+        assert!(result.ends_with("ok (up-to-date)\n"), "got: {result}");
     }
 
     #[test]
@@ -2787,7 +2765,7 @@ To https://github.com/foo/bar.git
         let result = run_push_filter(input, 0);
         assert!(result.contains("remote: Resolving deltas"));
         assert!(result.contains("remote: GitHub found 1 vulnerability"));
-        assert!(result.ends_with("ok feature\n"), "got: {}", result);
+        assert!(result.ends_with("ok feature\n"), "got: {result}");
     }
 
     #[test]
@@ -2802,8 +2780,7 @@ error: failed to push some refs to 'https://github.com/foo/bar.git'
         assert!(result.contains("error: failed to push"));
         assert!(
             !result.contains("ok "),
-            "summary leaked on failure, got: {}",
-            result
+            "summary leaked on failure, got: {result}"
         );
     }
 
@@ -2812,10 +2789,10 @@ error: failed to push some refs to 'https://github.com/foo/bar.git'
         let input = "\
 To https://github.com/foo/bar.git
    abc1234..def5678  feat/a -> feat/a
-   1111111..2222222  feat/b -> feat/b
+   1_111_111..2_222_222  feat/b -> feat/b
 ";
         let result = run_push_filter(input, 0);
-        assert!(result.ends_with("ok feat/a\n"), "got: {}", result);
+        assert!(result.ends_with("ok feat/a\n"), "got: {result}");
     }
 
     #[test]
@@ -2838,10 +2815,7 @@ To https://github.com/foo/bar.git
         let savings = 100.0 - (output_tokens as f64 / input_tokens as f64 * 100.0);
         assert!(
             savings >= 60.0,
-            "expected >=60% savings, got {:.1}% (in={}, out={})",
-            savings,
-            input_tokens,
-            output_tokens
+            "expected >=60% savings, got {savings:.1}% (in={input_tokens}, out={output_tokens})"
         );
     }
 }

@@ -6,7 +6,7 @@
 //!
 //! # Architecture
 //!
-//! - Storage: SQLite database (~/.local/share/rtk/tracking.db)
+//! - Storage: `SQLite` database (~/.local/share/rtk/tracking.db)
 //! - Retention: 90-day automatic cleanup
 //! - Metrics: Input/output tokens, savings %, execution time
 //!
@@ -49,7 +49,7 @@ fn current_project_path_string() -> String {
 }
 
 /// Build SQL filter params for project-scoped queries.
-/// Returns (exact_match, glob_prefix) for WHERE clause.
+/// Returns (`exact_match`, `glob_prefix`) for WHERE clause.
 /// Uses GLOB instead of LIKE to avoid `_` and `%` in paths acting as wildcards. // changed: GLOB
 fn project_filter_params(project_path: Option<&str>) -> (Option<String>, Option<String>) {
     match project_path {
@@ -65,7 +65,7 @@ use super::constants::{DEFAULT_HISTORY_DAYS, HISTORY_DB, RTK_DATA_DIR};
 
 /// Main tracking interface for recording and querying command history.
 ///
-/// Manages SQLite database connection and provides methods for:
+/// Manages `SQLite` database connection and provides methods for:
 /// - Recording command executions with token counts and timing
 /// - Querying aggregated statistics (summary, daily, weekly, monthly)
 /// - Retrieving recent command history
@@ -127,9 +127,9 @@ pub struct GainSummary {
     pub total_time_ms: u64,
     /// Average execution time per command (milliseconds)
     pub avg_time_ms: u64,
-    /// Top 10 commands by tokens saved: (cmd, count, saved, avg_pct, avg_time_ms)
+    /// Top 10 commands by tokens saved: (cmd, count, saved, `avg_pct`, `avg_time_ms`)
     pub by_command: Vec<(String, usize, usize, f64, u64)>,
-    /// Last 30 days of activity: (date, saved_tokens)
+    /// Last 30 days of activity: (date, `saved_tokens`)
     pub by_day: Vec<(String, usize)>,
 }
 
@@ -143,9 +143,9 @@ pub struct GainSummary {
 /// {
 ///   "date": "2026-02-03",
 ///   "commands": 42,
-///   "input_tokens": 15420,
+///   "input_tokens": 15_420,
 ///   "output_tokens": 3842,
-///   "saved_tokens": 11578,
+///   "saved_tokens": 11_578,
 ///   "savings_pct": 75.08,
 ///   "total_time_ms": 8450,
 ///   "avg_time_ms": 201
@@ -174,7 +174,7 @@ pub struct DayStats {
 /// Weekly statistics for token savings and execution metrics.
 ///
 /// Serializable to JSON for export via `rtk gain --weekly --format json`.
-/// Weeks start on Sunday (SQLite default).
+/// Weeks start on Sunday (`SQLite` default).
 #[derive(Debug, Serialize)]
 pub struct WeekStats {
     /// Week start date (YYYY-MM-DD)
@@ -220,13 +220,13 @@ pub struct MonthStats {
     pub avg_time_ms: u64,
 }
 
-/// Type alias for command statistics tuple: (command, count, saved_tokens, avg_savings_pct, avg_time_ms)
+/// Type alias for command statistics tuple: (command, count, `saved_tokens`, `avg_savings_pct`, `avg_time_ms`)
 type CommandStats = (String, usize, usize, f64, u64);
 
 impl Tracker {
     /// Create a new tracker instance.
     ///
-    /// Opens or creates the SQLite database at the platform-specific location.
+    /// Opens or creates the `SQLite` database at the platform-specific location.
     /// Automatically creates the `commands` table if it doesn't exist and runs
     /// any necessary schema migrations.
     ///
@@ -235,7 +235,7 @@ impl Tracker {
     /// Returns error if:
     /// - Cannot determine database path
     /// - Cannot create parent directories
-    /// - Cannot open/create SQLite database
+    /// - Cannot open/create `SQLite` database
     /// - Schema creation/migration fails
     ///
     /// # Examples
@@ -247,7 +247,7 @@ impl Tracker {
     /// # Ok::<(), anyhow::Error>(())
     /// ```
     pub fn new() -> Result<Self> {
-        let db_path = get_db_path()?;
+        let db_path = get_db_path();
         if let Some(parent) = db_path.parent() {
             std::fs::create_dir_all(parent)?;
         }
@@ -449,7 +449,7 @@ impl Tracker {
         Ok(())
     }
 
-    /// Delete all tracked data (commands + parse_failures), resetting all stats to zero.
+    /// Delete all tracked data (commands + `parse_failures`), resetting all stats to zero.
     pub fn reset_all(&self) -> Result<()> {
         self.conn
             .execute_batch(
@@ -571,11 +571,11 @@ impl Tracker {
     /// or any subdirectory (prefix match with path separator).
     pub fn get_summary_filtered(&self, project_path: Option<&str>) -> Result<GainSummary> {
         let (project_exact, project_glob) = project_filter_params(project_path); // added
-        let mut total_commands = 0usize;
-        let mut total_input = 0usize;
-        let mut total_output = 0usize;
-        let mut total_saved = 0usize;
-        let mut total_time_ms = 0u64;
+        let mut total_commands = 0_usize;
+        let mut total_input = 0_usize;
+        let mut total_output = 0_usize;
+        let mut total_saved = 0_usize;
+        let mut total_time_ms = 0_u64;
 
         let mut stmt = self.conn.prepare(
             "SELECT input_tokens, output_tokens, saved_tokens, exec_time_ms
@@ -758,7 +758,7 @@ impl Tracker {
     /// Get weekly statistics grouped by week.
     ///
     /// Returns one [`WeekStats`] per week with aggregated metrics.
-    /// Weeks start on Sunday (SQLite default). Results ordered chronologically.
+    /// Weeks start on Sunday (`SQLite` default). Results ordered chronologically.
     ///
     /// # Examples
     ///
@@ -949,8 +949,7 @@ impl Tracker {
             |row| {
                 Ok(CommandRecord {
                     timestamp: DateTime::parse_from_rfc3339(&row.get::<_, String>(0)?)
-                        .map(|dt| dt.with_timezone(&Utc))
-                        .unwrap_or_else(|_| Utc::now()),
+                        .map_or_else(|_| Utc::now(), |dt| dt.with_timezone(&Utc)),
                     rtk_cmd: row.get(1)?,
                     saved_tokens: row.get::<_, i64>(2)? as usize,
                     savings_pct: row.get(3)?,
@@ -983,7 +982,7 @@ impl Tracker {
             // Extract just the command name (e.g. "rtk git status" → "git")
             Ok(cmd.split_whitespace().nth(1).unwrap_or(&cmd).to_string())
         })?;
-        Ok(rows.filter_map(|r| r.ok()).collect())
+        Ok(rows.filter_map(std::result::Result::ok).collect())
     }
 
     /// Get overall savings percentage (for telemetry).
@@ -1035,7 +1034,7 @@ impl Tracker {
             let count: i64 = row.get(1)?;
             Ok((cmd, count))
         })?;
-        Ok(rows.filter_map(|r| r.ok()).collect())
+        Ok(rows.filter_map(std::result::Result::ok).collect())
     }
 
     /// Count parse failures in the last 24 hours.
@@ -1064,7 +1063,7 @@ impl Tracker {
             let short = cmd.split_whitespace().take(3).collect::<Vec<_>>().join(" ");
             Ok((short, sav))
         })?;
-        Ok(rows.filter_map(|r| r.ok()).collect())
+        Ok(rows.filter_map(std::result::Result::ok).collect())
     }
 
     /// Average savings percentage per command (unweighted — each command name counts once).
@@ -1081,9 +1080,9 @@ impl Tracker {
         Ok(avg)
     }
 
-    /// Count invocations of a specific meta-command (by rtk_cmd suffix).
+    /// Count invocations of a specific meta-command (by `rtk_cmd` suffix).
     pub fn count_meta_command(&self, name: &str) -> Result<i64> {
-        let pattern = format!("rtk {}", name);
+        let pattern = format!("rtk {name}");
         let count: i64 = self.conn.query_row(
             "SELECT COUNT(*) FROM commands WHERE rtk_cmd LIKE ?1 || '%'",
             params![pattern],
@@ -1107,8 +1106,7 @@ impl Tracker {
             Some(ts) => {
                 let first = chrono::NaiveDateTime::parse_from_str(&ts, "%Y-%m-%dT%H:%M:%S")
                     .or_else(|_| chrono::NaiveDateTime::parse_from_str(&ts, "%Y-%m-%d %H:%M:%S"))
-                    .map(|dt| dt.and_utc())
-                    .unwrap_or_else(|_| chrono::Utc::now());
+                    .map_or_else(|_| chrono::Utc::now(), |dt| dt.and_utc());
                 let days = (chrono::Utc::now() - first).num_days();
                 Ok(days.max(0))
             }
@@ -1196,7 +1194,7 @@ impl Tracker {
     }
 }
 
-/// Map an rtk_cmd to an ecosystem category for telemetry.
+/// Map an `rtk_cmd` to an ecosystem category for telemetry.
 fn categorize_command(rtk_cmd: &str) -> String {
     let parts: Vec<&str> = rtk_cmd.split_whitespace().collect();
     let tool = parts.get(1).copied().unwrap_or("other");
@@ -1217,22 +1215,22 @@ fn categorize_command(rtk_cmd: &str) -> String {
     .to_string()
 }
 
-fn get_db_path() -> Result<PathBuf> {
+fn get_db_path() -> PathBuf {
     // Priority 1: Environment variable RTK_DB_PATH
     if let Ok(custom_path) = std::env::var("RTK_DB_PATH") {
-        return Ok(PathBuf::from(custom_path));
+        return PathBuf::from(custom_path);
     }
 
     // Priority 2: Configuration file
     if let Ok(config) = crate::core::config::Config::load() {
         if let Some(db_path) = config.tracking.database_path {
-            return Ok(db_path);
+            return db_path;
         }
     }
 
     // Priority 3: Default platform-specific location
     let data_dir = dirs::data_local_dir().unwrap_or_else(|| PathBuf::from("."));
-    Ok(data_dir.join(RTK_DATA_DIR).join(HISTORY_DB))
+    data_dir.join(RTK_DATA_DIR).join(HISTORY_DB)
 }
 
 /// Individual parse failure record.
@@ -1398,7 +1396,7 @@ impl TimedExecution {
     }
 }
 
-/// Format OsString args for tracking display.
+/// Format `OsString` args for tracking display.
 ///
 /// Joins arguments with spaces, converting each to UTF-8 (lossy).
 /// Useful for displaying command arguments in tracking records.
@@ -1430,7 +1428,7 @@ mod tests {
         assert_eq!(estimate_tokens("abcd"), 1); // 4 chars = 1 token
         assert_eq!(estimate_tokens("abcde"), 2); // 5 chars = ceil(1.25) = 2
         assert_eq!(estimate_tokens("a"), 1); // 1 char = ceil(0.25) = 1
-        assert_eq!(estimate_tokens("12345678"), 2); // 8 chars = 2 tokens
+        assert_eq!(estimate_tokens("12_345_678"), 2); // 8 chars = 2 tokens
     }
 
     // 2. args_display — format OsString vec
@@ -1475,8 +1473,8 @@ mod tests {
 
         // Use unique test identifiers
         let pid = std::process::id();
-        let cmd1 = format!("rtk cmd1_test_{}", pid);
-        let cmd2 = format!("rtk cmd2_passthrough_test_{}", pid);
+        let cmd1 = format!("rtk cmd1_test_{pid}");
+        let cmd2 = format!("rtk cmd2_passthrough_test_{pid}");
 
         // Record one real command with 80% savings
         tracker
@@ -1556,11 +1554,11 @@ mod tests {
 
         let custom_path = env::temp_dir().join("rtk_test_custom.db");
         env::set_var("RTK_DB_PATH", &custom_path);
-        let db_path = get_db_path().expect("Failed to get db path");
+        let db_path = get_db_path();
         assert_eq!(db_path, custom_path);
 
         env::remove_var("RTK_DB_PATH");
-        let db_path = get_db_path().expect("Failed to get db path");
+        let db_path = get_db_path();
         assert!(
             db_path.ends_with("rtk/history.db"),
             "expected default path ending with rtk/history.db, got: {}",
@@ -1632,13 +1630,13 @@ mod tests {
 
         // 2 successes, 1 failure
         tracker
-            .record_parse_failure(&format!("cmd_ok1_{}", pid), "err", true)
+            .record_parse_failure(&format!("cmd_ok1_{pid}"), "err", true)
             .unwrap();
         tracker
-            .record_parse_failure(&format!("cmd_ok2_{}", pid), "err", true)
+            .record_parse_failure(&format!("cmd_ok2_{pid}"), "err", true)
             .unwrap();
         tracker
-            .record_parse_failure(&format!("cmd_fail_{}", pid), "err", false)
+            .record_parse_failure(&format!("cmd_fail_{pid}"), "err", false)
             .unwrap();
 
         let summary = tracker.get_parse_failure_summary().unwrap();
@@ -1656,7 +1654,7 @@ mod tests {
         tracker
             .record(
                 "git status",
-                &format!("rtk git status reset_test_{}", pid),
+                &format!("rtk git status reset_test_{pid}"),
                 100,
                 20,
                 50,
@@ -1665,7 +1663,7 @@ mod tests {
 
         // Insert into parse_failures
         tracker
-            .record_parse_failure(&format!("bad_cmd_reset_test_{}", pid), "parse error", false)
+            .record_parse_failure(&format!("bad_cmd_reset_test_{pid}"), "parse error", false)
             .expect("Failed to record parse failure");
 
         // Reset everything

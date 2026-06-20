@@ -11,6 +11,8 @@ use std::collections::HashMap;
 use std::ffi::OsString;
 use std::sync::OnceLock;
 
+use std::fmt::Write;
+
 #[derive(Debug, Clone)]
 pub enum CargoCommand {
     Build,
@@ -97,9 +99,9 @@ impl BlockHandler for CargoBuildHandler {
         if self.error_count == 0 && self.warnings == 0 {
             let mut s = format!("cargo build ({} crates compiled)", self.compiled);
             if let Some(ref finished) = self.finished_line {
-                s = format!("{}\n{}", s, finished);
+                s = format!("{s}\n{finished}");
             }
-            Some(format!("{}\n", s))
+            Some(format!("{s}\n"))
         } else {
             Some(format!(
                 "cargo build: {} errors, {} warnings ({} crates)\n",
@@ -264,10 +266,10 @@ where
 
     runner::run_filtered(
         cmd,
-        &format!("cargo {}", subcommand),
+        &format!("cargo {subcommand}"),
         &restored_args.join(" "),
         filter_fn,
-        runner::RunOptions::with_tee(&format!("cargo_{}", subcommand)),
+        runner::RunOptions::with_tee(&format!("cargo_{subcommand}")),
     )
 }
 
@@ -291,10 +293,10 @@ fn run_cargo_streamed(
 
     runner::run_streamed(
         cmd,
-        &format!("cargo {}", subcommand),
+        &format!("cargo {subcommand}"),
         &restored_args.join(" "),
         filter,
-        runner::RunOptions::with_tee(&format!("cargo_{}", subcommand)),
+        runner::RunOptions::with_tee(&format!("cargo_{subcommand}")),
     )
 }
 
@@ -344,7 +346,7 @@ fn format_crate_info(name: &str, version: &str, fallback: &str) -> String {
     } else if version.is_empty() {
         name.to_string()
     } else {
-        format!("{} {}", name, version)
+        format!("{name} {version}")
     }
 }
 
@@ -459,34 +461,30 @@ fn filter_cargo_install(output: &str) -> String {
     // Already installed / up to date
     if already_installed {
         let info = ignored_line.split('`').nth(1).unwrap_or(&ignored_line);
-        return format!("cargo install: {} already installed", info);
+        return format!("cargo install: {info} already installed");
     }
 
     // Errors
     if error_count > 0 {
         let crate_info = format_crate_info(&installed_crate, &installed_version, "");
         let deps_info = if compiled > 0 {
-            format!(", {} deps compiled", compiled)
+            format!(", {compiled} deps compiled")
         } else {
             String::new()
         };
 
         let mut result = String::new();
         if crate_info.is_empty() {
-            result.push_str(&format!(
-                "cargo install: {} error{}{}\n",
-                error_count,
-                if error_count > 1 { "s" } else { "" },
-                deps_info
-            ));
+            let _ = writeln!(result, "cargo install: {} error{}{}",
+error_count,
+if error_count > 1 { "s" } else { "" },
+deps_info);
         } else {
-            result.push_str(&format!(
-                "cargo install: {} error{} ({}{})\n",
-                error_count,
-                if error_count > 1 { "s" } else { "" },
-                crate_info,
-                deps_info
-            ));
+            let _ = writeln!(result, "cargo install: {} error{} ({}{})",
+error_count,
+if error_count > 1 { "s" } else { "" },
+crate_info,
+deps_info);
         }
 
         const MAX_INSTALL_ERRORS: usize = CAP_ERRORS;
@@ -499,14 +497,12 @@ fn filter_cargo_install(output: &str) -> String {
         }
 
         if errors.len() > MAX_INSTALL_ERRORS {
-            result.push_str(&format!(
-                "\n… +{} more issues\n",
-                errors.len() - MAX_INSTALL_ERRORS
-            ));
+            let _ = write!(result, "\n… +{} more issues\n",
+errors.len() - MAX_INSTALL_ERRORS);
             let all_errors = errors.join("\n\n");
             if let Some(hint) = crate::core::tee::force_tee_hint(&all_errors, "cargo-build-errors")
             {
-                result.push_str(&format!("  {}\n", hint));
+                let _ = writeln!(result, "  {hint}");
             }
         }
 
@@ -516,10 +512,10 @@ fn filter_cargo_install(output: &str) -> String {
     // Success
     let crate_info = format_crate_info(&installed_crate, &installed_version, "package");
 
-    let mut result = format!("cargo install ({}, {} deps compiled)", crate_info, compiled);
+    let mut result = format!("cargo install ({crate_info}, {compiled} deps compiled)");
 
     for line in &replaced_lines {
-        result.push_str(&format!("\n  {}", line));
+        let _ = write!(result, "\n  {line}");
     }
 
     result
@@ -684,7 +680,7 @@ fn filter_cargo_nextest(output: &str) -> String {
             .unwrap_or(0);
 
         let binary_text = match binaries.cmp(&1) {
-            Ordering::Greater => format!("{} binaries", binaries),
+            Ordering::Greater => format!("{binaries} binaries"),
             Ordering::Equal => "1 binary".to_string(),
             Ordering::Less => String::new(),
         };
@@ -693,12 +689,12 @@ fn filter_cargo_nextest(output: &str) -> String {
             // All pass - compact single line
             let mut parts = vec![format!("{} passed", passed)];
             if skipped > 0 {
-                parts.push(format!("{} skipped", skipped));
+                parts.push(format!("{skipped} skipped"));
             }
             let meta = if binary_text.is_empty() {
-                format!("{}s", duration)
+                format!("{duration}s")
             } else {
-                format!("{}, {}s", binary_text, duration)
+                format!("{binary_text}, {duration}s")
             };
             return format!("cargo nextest: {} ({})", parts.join(", "), meta);
         }
@@ -717,21 +713,19 @@ fn filter_cargo_nextest(output: &str) -> String {
 
         let mut summary_parts = vec![format!("{} passed", passed)];
         if failed > 0 {
-            summary_parts.push(format!("{} failed", failed));
+            summary_parts.push(format!("{failed} failed"));
         }
         if skipped > 0 {
-            summary_parts.push(format!("{} skipped", skipped));
+            summary_parts.push(format!("{skipped} skipped"));
         }
         let meta = if binary_text.is_empty() {
-            format!("{}s", duration)
+            format!("{duration}s")
         } else {
-            format!("{}, {}s", binary_text, duration)
+            format!("{binary_text}, {duration}s")
         };
-        result.push_str(&format!(
-            "cargo nextest: {} ({})",
-            summary_parts.join(", "),
-            meta
-        ));
+        let _ = write!(result, "cargo nextest: {} ({})",
+summary_parts.join(", "),
+meta);
 
         return result.trim().to_string();
     }
@@ -789,7 +783,7 @@ fn filter_cargo_build(output: &str) -> String {
     if handler.error_count == 0 && handler.warnings == 0 {
         let mut s = format!("cargo build ({} crates compiled)", handler.compiled);
         if let Some(ref finished) = handler.finished_line {
-            s = format!("{}\n{}", s, finished);
+            s = format!("{s}\n{finished}");
         }
         return s;
     }
@@ -807,17 +801,15 @@ fn filter_cargo_build(output: &str) -> String {
         }
     }
     if blocks.len() > MAX_CHECK_BLOCKS {
-        result.push_str(&format!(
-            "\n… +{} more issues\n",
-            blocks.len() - MAX_CHECK_BLOCKS
-        ));
+        let _ = write!(result, "\n… +{} more issues\n",
+blocks.len() - MAX_CHECK_BLOCKS);
         let all_blocks: String = blocks
             .iter()
             .map(|b| b.join("\n"))
             .collect::<Vec<_>>()
             .join("\n\n");
         if let Some(hint) = crate::core::tee::force_tee_hint(&all_blocks, "cargo-check-issues") {
-            result.push_str(&format!("  {}\n", hint));
+            let _ = writeln!(result, "  {hint}");
         }
     }
     result.trim().to_string()
@@ -916,7 +908,7 @@ impl AggregatedTestResult {
                 counts, suite_text, self.duration_secs
             )
         } else {
-            format!("cargo test: {} ({})", counts, suite_text)
+            format!("cargo test: {counts} ({suite_text})")
         }
     }
 }
@@ -1003,31 +995,31 @@ pub(crate) fn filter_cargo_test(output: &str) -> String {
 
         // Fallback: use original behavior if regex failed
         for line in &summary_lines {
-            result.push_str(&format!("{}\n", line));
+            let _ = writeln!(result, "{line}");
         }
         return result.trim().to_string();
     }
 
     if !failures.is_empty() {
-        result.push_str(&format!("FAILURES ({}):\n", failures.len()));
+        let _ = writeln!(result, "FAILURES ({}):", failures.len());
         const MAX_FAILURES: usize = CAP_WARNINGS;
         for (i, failure) in failures.iter().enumerate().take(MAX_FAILURES) {
-            result.push_str(&format!("{}. {}\n", i + 1, truncate(failure, 200)));
+            let _ = writeln!(result, "{}. {}", i + 1, truncate(failure, 200));
         }
         if failures.len() > MAX_FAILURES {
-            result.push_str(&format!("\n… +{} more failures\n", failures.len() - MAX_FAILURES));
+            let _ = write!(result, "\n… +{} more failures\n", failures.len() - MAX_FAILURES);
             let all_failures = failures.join("\n\n");
             if let Some(hint) =
                 crate::core::tee::force_tee_hint(&all_failures, "cargo-test-failures")
             {
-                result.push_str(&format!("  {}\n", hint));
+                let _ = writeln!(result, "  {hint}");
             }
         }
         result.push('\n');
     }
 
     for line in &summary_lines {
-        result.push_str(&format!("{}\n", line));
+        let _ = writeln!(result, "{line}");
     }
 
     if result.trim().is_empty() {
@@ -1049,7 +1041,7 @@ pub(crate) fn filter_cargo_test(output: &str) -> String {
             .filter(|l| !l.trim().is_empty() && !l.trim_start().starts_with("Compiling"))
             .collect();
         for line in meaningful.iter().rev().take(5).rev() {
-            result.push_str(&format!("{}\n", line));
+            let _ = writeln!(result, "{line}");
         }
     }
 
@@ -1162,10 +1154,7 @@ fn filter_cargo_clippy(output: &str) -> String {
     }
 
     let mut result = String::new();
-    result.push_str(&format!(
-        "cargo clippy: {} errors, {} warnings\n",
-        error_count, warning_count
-    ));
+    let _ = writeln!(result, "cargo clippy: {error_count} errors, {warning_count} warnings");
 
     // Show full error blocks so developers can see what needs fixing
     if !error_blocks.is_empty() {
@@ -1173,15 +1162,13 @@ fn filter_cargo_clippy(output: &str) -> String {
         result.push_str("\nErrors:\n");
         for block in error_blocks.iter().take(MAX_CLIPPY_ERRORS) {
             for block_line in block {
-                result.push_str(&format!("  {}\n", truncate(block_line, 160)));
+                let _ = writeln!(result, "  {}", truncate(block_line, 160));
             }
             result.push('\n');
         }
         if error_blocks.len() > MAX_CLIPPY_ERRORS {
-            result.push_str(&format!(
-                "  … +{} more errors\n",
-                error_blocks.len() - MAX_CLIPPY_ERRORS
-            ));
+            let _ = writeln!(result, "  … +{} more errors",
+error_blocks.len() - MAX_CLIPPY_ERRORS);
             let all_blocks: String = error_blocks
                 .iter()
                 .map(|b| b.join("\n"))
@@ -1190,7 +1177,7 @@ fn filter_cargo_clippy(output: &str) -> String {
             if let Some(hint) =
                 crate::core::tee::force_tee_hint(&all_blocks, "cargo-clippy-errors")
             {
-                result.push_str(&format!("  {}\n", hint));
+                let _ = writeln!(result, "  {hint}");
             }
         }
     }
@@ -1201,17 +1188,17 @@ fn filter_cargo_clippy(output: &str) -> String {
 
     const MAX_RULES: usize = CAP_LIST;
     for (rule, locations) in rule_counts.iter().take(MAX_RULES) {
-        result.push_str(&format!("  {} ({}x)\n", rule, locations.len()));
+        let _ = writeln!(result, "  {} ({}x)", rule, locations.len());
         for loc in locations.iter().take(3) {
-            result.push_str(&format!("    {}\n", loc));
+            let _ = writeln!(result, "    {loc}");
         }
         if locations.len() > 3 {
-            result.push_str(&format!("    … +{} more\n", locations.len() - 3));
+            let _ = writeln!(result, "    … +{} more", locations.len() - 3);
         }
     }
 
     if by_rule.len() > MAX_RULES {
-        result.push_str(&format!("\n… +{} more rules\n", by_rule.len() - MAX_RULES));
+        let _ = write!(result, "\n… +{} more rules\n", by_rule.len() - MAX_RULES);
         let all_rules = rule_counts
             .iter()
             .map(|(rule, locs)| format!("{} ({}x)", rule, locs.len()))
@@ -1220,7 +1207,7 @@ fn filter_cargo_clippy(output: &str) -> String {
         if let Some(hint) =
             crate::core::tee::force_tee_tail_hint(&all_rules, "cargo-clippy-rules", MAX_RULES + 1)
         {
-            result.push_str(&format!("  {}\n", hint));
+            let _ = writeln!(result, "  {hint}");
         }
     }
 
@@ -1343,11 +1330,11 @@ mod tests {
 
     #[test]
     fn test_filter_cargo_build_success() {
-        let output = r#"   Compiling libc v0.2.153
+        let output = r"   Compiling libc v0.2.153
    Compiling cfg-if v1.0.0
    Compiling rtk v0.5.0
     Finished dev [unoptimized + debuginfo] target(s) in 15.23s
-"#;
+";
         let result = filter_cargo_build(output);
         assert!(result.contains("cargo build"));
         assert!(result.contains("3 crates compiled"));
@@ -1372,7 +1359,7 @@ error: aborting due to 1 previous error
 
     #[test]
     fn test_filter_cargo_test_all_pass() {
-        let output = r#"   Compiling rtk v0.5.0
+        let output = r"   Compiling rtk v0.5.0
     Finished test [unoptimized + debuginfo] target(s) in 2.53s
      Running target/debug/deps/rtk-abc123
 
@@ -1382,12 +1369,11 @@ test utils::tests::test_truncate_long_string ... ok
 test utils::tests::test_strip_ansi_simple ... ok
 
 test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
-"#;
+";
         let result = filter_cargo_test(output);
         assert!(
             result.contains("cargo test: 15 passed (1 suite, 0.01s)"),
-            "Expected compact format, got: {}",
-            result
+            "Expected compact format, got: {result}"
         );
         assert!(!result.contains("Compiling"));
         assert!(!result.contains("test utils"));
@@ -1395,7 +1381,7 @@ test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fin
 
     #[test]
     fn test_filter_cargo_test_failures() {
-        let output = r#"running 5 tests
+        let output = r"running 5 tests
 test foo::test_a ... ok
 test foo::test_b ... FAILED
 test foo::test_c ... ok
@@ -1409,7 +1395,7 @@ failures:
     foo::test_b
 
 test result: FAILED. 4 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out
-"#;
+";
         let result = filter_cargo_test(output);
         assert!(result.contains("FAILURES"));
         assert!(result.contains("test_b"));
@@ -1418,7 +1404,7 @@ test result: FAILED. 4 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out
 
     #[test]
     fn test_filter_cargo_test_multi_suite_all_pass() {
-        let output = r#"   Compiling rtk v0.5.0
+        let output = r"   Compiling rtk v0.5.0
     Finished test [unoptimized + debuginfo] target(s) in 2.53s
      Running unittests src/lib.rs (target/debug/deps/rtk-abc123)
 
@@ -1439,19 +1425,18 @@ test result: ok. 25 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fin
 
 running 32 tests
 test result: ok. 32 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.45s
-"#;
+";
         let result = filter_cargo_test(output);
         assert!(
             result.contains("cargo test: 137 passed (4 suites, 1.45s)"),
-            "Expected aggregated format, got: {}",
-            result
+            "Expected aggregated format, got: {result}"
         );
         assert!(!result.contains("running"));
     }
 
     #[test]
     fn test_filter_cargo_test_multi_suite_with_failures() {
-        let output = r#"     Running unittests src/lib.rs
+        let output = r"     Running unittests src/lib.rs
 
 running 20 tests
 test result: ok. 20 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.10s
@@ -1472,21 +1457,21 @@ test result: FAILED. 14 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out;
 
 running 10 tests
 test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
-"#;
+";
         let result = filter_cargo_test(output);
         // Should NOT aggregate when there are failures
-        assert!(result.contains("FAILURES"), "got: {}", result);
-        assert!(result.contains("test_bad"), "got: {}", result);
-        assert!(result.contains("test result:"), "got: {}", result);
+        assert!(result.contains("FAILURES"), "got: {result}");
+        assert!(result.contains("test_bad"), "got: {result}");
+        assert!(result.contains("test result:"), "got: {result}");
         // Should show individual summaries
-        assert!(result.contains("20 passed"), "got: {}", result);
-        assert!(result.contains("14 passed"), "got: {}", result);
-        assert!(result.contains("10 passed"), "got: {}", result);
+        assert!(result.contains("20 passed"), "got: {result}");
+        assert!(result.contains("14 passed"), "got: {result}");
+        assert!(result.contains("10 passed"), "got: {result}");
     }
 
     #[test]
     fn test_filter_cargo_test_all_suites_zero_tests() {
-        let output = r#"     Running unittests src/empty1.rs
+        let output = r"     Running unittests src/empty1.rs
 
 running 0 tests
 
@@ -1503,18 +1488,17 @@ test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 running 0 tests
 
 test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
-"#;
+";
         let result = filter_cargo_test(output);
         assert!(
             result.contains("cargo test: 0 passed (3 suites, 0.00s)"),
-            "Expected compact format for zero tests, got: {}",
-            result
+            "Expected compact format for zero tests, got: {result}"
         );
     }
 
     #[test]
     fn test_filter_cargo_test_with_ignored_and_filtered() {
-        let output = r#"     Running unittests src/lib.rs
+        let output = r"     Running unittests src/lib.rs
 
 running 50 tests
 test result: ok. 45 passed; 0 failed; 3 ignored; 0 measured; 2 filtered out; finished in 0.50s
@@ -1523,43 +1507,40 @@ test result: ok. 45 passed; 0 failed; 3 ignored; 0 measured; 2 filtered out; fin
 
 running 20 tests
 test result: ok. 18 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 0.20s
-"#;
+";
         let result = filter_cargo_test(output);
         assert!(
             result.contains("cargo test: 63 passed, 5 ignored, 2 filtered out (2 suites, 0.70s)"),
-            "Expected compact format with ignored and filtered, got: {}",
-            result
+            "Expected compact format with ignored and filtered, got: {result}"
         );
     }
 
     #[test]
     fn test_filter_cargo_test_single_suite_compact() {
-        let output = r#"     Running unittests src/main.rs
+        let output = r"     Running unittests src/main.rs
 
 running 15 tests
 test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
-"#;
+";
         let result = filter_cargo_test(output);
         assert!(
             result.contains("cargo test: 15 passed (1 suite, 0.01s)"),
-            "Expected singular 'suite', got: {}",
-            result
+            "Expected singular 'suite', got: {result}"
         );
     }
 
     #[test]
     fn test_filter_cargo_test_regex_fallback() {
-        let output = r#"     Running unittests src/main.rs
+        let output = r"     Running unittests src/main.rs
 
 running 15 tests
 test result: MALFORMED LINE WITHOUT PROPER FORMAT
-"#;
+";
         let result = filter_cargo_test(output);
         // Should fallback to original behavior (show line without checkmark)
         assert!(
             result.contains("test result: MALFORMED"),
-            "Expected fallback format, got: {}",
-            result
+            "Expected fallback format, got: {result}"
         );
     }
 
@@ -1577,27 +1558,26 @@ error: could not compile `rtk` (test "repro_compile_fail") due to 1 previous err
 "#;
         let result = filter_cargo_test(output);
         assert!(result.contains("cargo test: 1 errors, 0 warnings (1 crates)"));
-        assert!(result.contains("error[E0425]"), "got: {}", result);
+        assert!(result.contains("error[E0425]"), "got: {result}");
         assert!(
             result.contains("--> tests/repro_compile_fail.rs:3:13"),
-            "got: {}",
-            result
+            "got: {result}"
         );
-        assert!(!result.starts_with('|'), "got: {}", result);
+        assert!(!result.starts_with('|'), "got: {result}");
     }
 
     #[test]
     fn test_filter_cargo_clippy_clean() {
-        let output = r#"    Checking rtk v0.5.0
+        let output = r"    Checking rtk v0.5.0
     Finished dev [unoptimized + debuginfo] target(s) in 1.53s
-"#;
+";
         let result = filter_cargo_clippy(output);
         assert!(result.contains("cargo clippy: No issues found"));
     }
 
     #[test]
     fn test_filter_cargo_clippy_warnings() {
-        let output = r#"    Checking rtk v0.5.0
+        let output = r"    Checking rtk v0.5.0
 warning: unused variable: `x` [unused_variables]
  --> src/main.rs:10:9
   |
@@ -1612,7 +1592,7 @@ warning: this function has too many arguments [clippy::too_many_arguments]
 
 warning: `rtk` (bin) generated 2 warnings
     Finished dev [unoptimized + debuginfo] target(s) in 1.53s
-"#;
+";
         let result = filter_cargo_clippy(output);
         assert!(result.contains("0 errors, 2 warnings"));
         assert!(result.contains("unused_variables"));
@@ -1621,11 +1601,11 @@ warning: `rtk` (bin) generated 2 warnings
 
     #[test]
     fn test_filter_cargo_clippy_includes_error_details() {
-        let output = r#"    Checking rtk v0.5.0
+        let output = r"    Checking rtk v0.5.0
 error: struct literals are not allowed here
 warning: unused variable: `x` [unused_variables]
     Finished dev [unoptimized + debuginfo] target(s) in 1.53s
-"#;
+";
         let result = filter_cargo_clippy(output);
         assert!(result.contains("cargo clippy: 1 errors, 1 warnings"));
         assert!(result.contains("Errors:"));
@@ -1649,41 +1629,38 @@ error: aborting due to 1 previous error
         let result = filter_cargo_clippy(output);
         assert!(
             result.contains("cargo clippy: 1 errors, 0 warnings"),
-            "got: {}",
-            result
+            "got: {result}"
         );
         assert!(
             result.contains("error[E0308]: mismatched types"),
-            "got: {}",
-            result
+            "got: {result}"
         );
-        assert!(result.contains("src/main.rs:10:5"), "got: {}", result);
+        assert!(result.contains("src/main.rs:10:5"), "got: {result}");
         assert!(
             result.contains("expected `i32`, found `&str`"),
-            "got: {}",
-            result
+            "got: {result}"
         );
     }
 
     #[test]
     fn test_filter_cargo_clippy_multiple_errors_show_all_blocks() {
-        let output = r#"error[E0308]: mismatched types
+        let output = r"error[E0308]: mismatched types
  --> src/foo.rs:5:3
 
 error[E0425]: cannot find value `x`
  --> src/bar.rs:12:9
 
 error: aborting due to 2 previous errors
-"#;
+";
         let result = filter_cargo_clippy(output);
-        assert!(result.contains("2 errors"), "got: {}", result);
-        assert!(result.contains("src/foo.rs:5:3"), "got: {}", result);
-        assert!(result.contains("src/bar.rs:12:9"), "got: {}", result);
+        assert!(result.contains("2 errors"), "got: {result}");
+        assert!(result.contains("src/foo.rs:5:3"), "got: {result}");
+        assert!(result.contains("src/bar.rs:12:9"), "got: {result}");
     }
 
     #[test]
     fn test_filter_cargo_install_success() {
-        let output = r#"  Installing rtk v0.11.0
+        let output = r"  Installing rtk v0.11.0
   Downloading crates ...
   Downloaded anyhow v1.0.80
   Downloaded clap v4.5.0
@@ -1695,28 +1672,28 @@ error: aborting due to 2 previous errors
     Finished `release` profile [optimized] target(s) in 45.23s
   Replacing /Users/user/.cargo/bin/rtk
    Replaced package `rtk v0.9.4` with `rtk v0.11.0` (/Users/user/.cargo/bin/rtk)
-"#;
+";
         let result = filter_cargo_install(output);
-        assert!(result.contains("cargo install"), "got: {}", result);
-        assert!(result.contains("rtk v0.11.0"), "got: {}", result);
-        assert!(result.contains("5 deps compiled"), "got: {}", result);
-        assert!(result.contains("Replaced"), "got: {}", result);
-        assert!(!result.contains("Compiling"), "got: {}", result);
-        assert!(!result.contains("Downloading"), "got: {}", result);
+        assert!(result.contains("cargo install"), "got: {result}");
+        assert!(result.contains("rtk v0.11.0"), "got: {result}");
+        assert!(result.contains("5 deps compiled"), "got: {result}");
+        assert!(result.contains("Replaced"), "got: {result}");
+        assert!(!result.contains("Compiling"), "got: {result}");
+        assert!(!result.contains("Downloading"), "got: {result}");
     }
 
     #[test]
     fn test_filter_cargo_install_replace() {
-        let output = r#"  Installing rtk v0.11.0
+        let output = r"  Installing rtk v0.11.0
    Compiling rtk v0.11.0
     Finished `release` profile [optimized] target(s) in 10.0s
   Replacing /Users/user/.cargo/bin/rtk
    Replaced package `rtk v0.9.4` with `rtk v0.11.0` (/Users/user/.cargo/bin/rtk)
-"#;
+";
         let result = filter_cargo_install(output);
-        assert!(result.contains("cargo install"), "got: {}", result);
-        assert!(result.contains("Replacing"), "got: {}", result);
-        assert!(result.contains("Replaced"), "got: {}", result);
+        assert!(result.contains("cargo install"), "got: {result}");
+        assert!(result.contains("Replacing"), "got: {result}");
+        assert!(result.contains("Replaced"), "got: {result}");
     }
 
     #[test]
@@ -1732,54 +1709,53 @@ error[E0308]: mismatched types
 error: aborting due to 1 previous error
 "#;
         let result = filter_cargo_install(output);
-        assert!(result.contains("cargo install: 1 error"), "got: {}", result);
-        assert!(result.contains("E0308"), "got: {}", result);
-        assert!(result.contains("mismatched types"), "got: {}", result);
-        assert!(!result.contains("aborting"), "got: {}", result);
+        assert!(result.contains("cargo install: 1 error"), "got: {result}");
+        assert!(result.contains("E0308"), "got: {result}");
+        assert!(result.contains("mismatched types"), "got: {result}");
+        assert!(!result.contains("aborting"), "got: {result}");
     }
 
     #[test]
     fn test_filter_cargo_install_already_installed() {
-        let output = r#"  Ignored package `rtk v0.11.0`, is already installed
-"#;
+        let output = r"  Ignored package `rtk v0.11.0`, is already installed
+";
         let result = filter_cargo_install(output);
-        assert!(result.contains("already installed"), "got: {}", result);
-        assert!(result.contains("rtk v0.11.0"), "got: {}", result);
+        assert!(result.contains("already installed"), "got: {result}");
+        assert!(result.contains("rtk v0.11.0"), "got: {result}");
     }
 
     #[test]
     fn test_filter_cargo_install_up_to_date() {
-        let output = r#"  Ignored package `cargo-deb v2.1.0 (/Users/user/cargo-deb)`, is already installed
-"#;
+        let output = r"  Ignored package `cargo-deb v2.1.0 (/Users/user/cargo-deb)`, is already installed
+";
         let result = filter_cargo_install(output);
-        assert!(result.contains("already installed"), "got: {}", result);
-        assert!(result.contains("cargo-deb v2.1.0"), "got: {}", result);
+        assert!(result.contains("already installed"), "got: {result}");
+        assert!(result.contains("cargo-deb v2.1.0"), "got: {result}");
     }
 
     #[test]
     fn test_filter_cargo_install_empty_output() {
         let result = filter_cargo_install("");
-        assert!(result.contains("cargo install"), "got: {}", result);
-        assert!(result.contains("0 deps compiled"), "got: {}", result);
+        assert!(result.contains("cargo install"), "got: {result}");
+        assert!(result.contains("0 deps compiled"), "got: {result}");
     }
 
     #[test]
     fn test_filter_cargo_install_path_warning() {
-        let output = r#"  Installing rtk v0.11.0
+        let output = r"  Installing rtk v0.11.0
    Compiling rtk v0.11.0
     Finished `release` profile [optimized] target(s) in 10.0s
   Replacing /Users/user/.cargo/bin/rtk
    Replaced package `rtk v0.9.4` with `rtk v0.11.0` (/Users/user/.cargo/bin/rtk)
 warning: be sure to add `/Users/user/.cargo/bin` to your PATH
-"#;
+";
         let result = filter_cargo_install(output);
-        assert!(result.contains("cargo install"), "got: {}", result);
+        assert!(result.contains("cargo install"), "got: {result}");
         assert!(
             result.contains("be sure to add"),
-            "PATH warning should be kept: {}",
-            result
+            "PATH warning should be kept: {result}"
         );
-        assert!(result.contains("Replaced"), "got: {}", result);
+        assert!(result.contains("Replaced"), "got: {result}");
     }
 
     #[test]
@@ -1803,17 +1779,16 @@ error: aborting due to 2 previous errors
         let result = filter_cargo_install(output);
         assert!(
             result.contains("2 errors"),
-            "should show 2 errors: {}",
-            result
+            "should show 2 errors: {result}"
         );
-        assert!(result.contains("E0308"), "got: {}", result);
-        assert!(result.contains("E0425"), "got: {}", result);
-        assert!(!result.contains("aborting"), "got: {}", result);
+        assert!(result.contains("E0308"), "got: {result}");
+        assert!(result.contains("E0425"), "got: {result}");
+        assert!(!result.contains("aborting"), "got: {result}");
     }
 
     #[test]
     fn test_filter_cargo_install_locking_and_blocking() {
-        let output = r#"  Locking 45 packages to latest compatible versions
+        let output = r"  Locking 45 packages to latest compatible versions
   Blocking waiting for file lock on package cache
   Downloading crates ...
   Downloaded serde v1.0.200
@@ -1821,24 +1796,24 @@ error: aborting due to 2 previous errors
    Compiling rtk v0.11.0
     Finished `release` profile [optimized] target(s) in 30.0s
   Installing rtk v0.11.0
-"#;
+";
         let result = filter_cargo_install(output);
-        assert!(result.contains("cargo install"), "got: {}", result);
-        assert!(!result.contains("Locking"), "got: {}", result);
-        assert!(!result.contains("Blocking"), "got: {}", result);
-        assert!(!result.contains("Downloading"), "got: {}", result);
+        assert!(result.contains("cargo install"), "got: {result}");
+        assert!(!result.contains("Locking"), "got: {result}");
+        assert!(!result.contains("Blocking"), "got: {result}");
+        assert!(!result.contains("Downloading"), "got: {result}");
     }
 
     #[test]
     fn test_filter_cargo_install_from_path() {
-        let output = r#"  Installing /Users/user/projects/rtk
+        let output = r"  Installing /Users/user/projects/rtk
    Compiling rtk v0.11.0
     Finished `release` profile [optimized] target(s) in 10.0s
-"#;
+";
         let result = filter_cargo_install(output);
         // Path-based install: crate info not extracted from path
-        assert!(result.contains("cargo install"), "got: {}", result);
-        assert!(result.contains("1 deps compiled"), "got: {}", result);
+        assert!(result.contains("cargo install"), "got: {result}");
+        assert!(result.contains("1 deps compiled"), "got: {result}");
     }
 
     #[test]
@@ -1851,7 +1826,7 @@ error: aborting due to 2 previous errors
 
     #[test]
     fn test_filter_cargo_nextest_all_pass() {
-        let output = r#"   Compiling rtk v0.15.2
+        let output = r"   Compiling rtk v0.15.2
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.04s
 ────────────────────────────
     Starting 301 tests across 1 binary
@@ -1860,18 +1835,17 @@ error: aborting due to 2 previous errors
         PASS [   0.007s] (301/301) rtk::bin/rtk cargo_cmd::tests::test_last
 ────────────────────────────
      Summary [   0.192s] 301 tests run: 301 passed, 0 skipped
-"#;
+";
         let result = filter_cargo_nextest(output);
         assert_eq!(
             result, "cargo nextest: 301 passed (1 binary, 0.192s)",
-            "got: {}",
-            result
+            "got: {result}"
         );
     }
 
     #[test]
     fn test_filter_cargo_nextest_with_failures() {
-        let output = r#"    Starting 4 tests across 1 binary (1 test skipped)
+        let output = r"    Starting 4 tests across 1 binary (1 test skipped)
         PASS [   0.006s] (1/4) test-proj tests::passing_test
         FAIL [   0.006s] (2/4) test-proj tests::failing_test
 
@@ -1896,67 +1870,59 @@ error: aborting due to 2 previous errors
         FAIL [   0.006s] (2/4) test-proj tests::failing_test
         FAIL [   0.006s] (4/4) test-proj tests::another_failing
 error: test run failed
-"#;
+";
         let result = filter_cargo_nextest(output);
         assert!(
             result.contains("tests::failing_test"),
-            "should contain first failure: {}",
-            result
+            "should contain first failure: {result}"
         );
         assert!(
             result.contains("tests::another_failing"),
-            "should contain second failure: {}",
-            result
+            "should contain second failure: {result}"
         );
         assert!(
             result.contains("panicked"),
-            "should contain stderr detail: {}",
-            result
+            "should contain stderr detail: {result}"
         );
         assert!(
             result.contains("2 passed, 2 failed, 1 skipped"),
-            "should contain summary: {}",
-            result
+            "should contain summary: {result}"
         );
         assert!(
             !result.contains("PASS"),
-            "should not contain PASS lines: {}",
-            result
+            "should not contain PASS lines: {result}"
         );
         // Post-summary FAIL recaps must not create duplicate FAIL header entries
         // (test names may appear in both header and stderr body naturally)
         assert_eq!(
             result.matches("FAIL [").count(),
             2,
-            "should have exactly 2 FAIL headers (no post-summary duplicates): {}",
-            result
+            "should have exactly 2 FAIL headers (no post-summary duplicates): {result}"
         );
         assert!(
             !result.contains("error: test run failed"),
-            "should not contain post-summary error line: {}",
-            result
+            "should not contain post-summary error line: {result}"
         );
     }
 
     #[test]
     fn test_filter_cargo_nextest_with_skipped() {
-        let output = r#"    Starting 50 tests across 2 binaries (3 tests skipped)
+        let output = r"    Starting 50 tests across 2 binaries (3 tests skipped)
         PASS [   0.010s] (1/50) rtk::bin/rtk test_one
         PASS [   0.010s] (50/50) rtk::bin/rtk test_last
 ────────────────────────────
      Summary [   0.500s] 50 tests run: 50 passed, 3 skipped
-"#;
+";
         let result = filter_cargo_nextest(output);
         assert_eq!(
             result, "cargo nextest: 50 passed, 3 skipped (2 binaries, 0.500s)",
-            "got: {}",
-            result
+            "got: {result}"
         );
     }
 
     #[test]
     fn test_filter_cargo_nextest_single_failure_detail() {
-        let output = r#"    Starting 2 tests across 1 binary
+        let output = r"    Starting 2 tests across 1 binary
         PASS [   0.005s] (1/2) proj tests::good
         FAIL [   0.005s] (2/2) proj tests::bad
 
@@ -1969,45 +1935,41 @@ error: test run failed
      Summary [   0.010s] 2 tests run: 1 passed, 1 failed
         FAIL [   0.005s] (2/2) proj tests::bad
 error: test run failed
-"#;
+";
         let result = filter_cargo_nextest(output);
         assert!(
             result.contains("assertion failed: false"),
-            "should show panic message: {}",
-            result
+            "should show panic message: {result}"
         );
         assert!(
             result.contains("1 passed, 1 failed"),
-            "should show summary: {}",
-            result
+            "should show summary: {result}"
         );
         // Post-summary recap must not duplicate FAIL headers
         assert_eq!(
             result.matches("FAIL [").count(),
             1,
-            "should have exactly 1 FAIL header (no post-summary duplicate): {}",
-            result
+            "should have exactly 1 FAIL header (no post-summary duplicate): {result}"
         );
     }
 
     #[test]
     fn test_filter_cargo_nextest_multiple_binaries() {
-        let output = r#"    Starting 100 tests across 5 binaries
+        let output = r"    Starting 100 tests across 5 binaries
         PASS [   0.010s] (100/100) test_last
 ────────────────────────────
      Summary [   1.234s] 100 tests run: 100 passed, 0 skipped
-"#;
+";
         let result = filter_cargo_nextest(output);
         assert_eq!(
             result, "cargo nextest: 100 passed (5 binaries, 1.234s)",
-            "got: {}",
-            result
+            "got: {result}"
         );
     }
 
     #[test]
     fn test_filter_cargo_nextest_compilation_stripped() {
-        let output = r#"   Compiling serde v1.0.200
+        let output = r"   Compiling serde v1.0.200
    Compiling rtk v0.15.2
    Downloading crates ...
     Finished `test` profile [unoptimized + debuginfo] target(s) in 5.00s
@@ -2016,39 +1978,35 @@ error: test run failed
         PASS [   0.010s] (10/10) test_last
 ────────────────────────────
      Summary [   0.050s] 10 tests run: 10 passed, 0 skipped
-"#;
+";
         let result = filter_cargo_nextest(output);
         assert!(
             !result.contains("Compiling"),
-            "should strip Compiling: {}",
-            result
+            "should strip Compiling: {result}"
         );
         assert!(
             !result.contains("Downloading"),
-            "should strip Downloading: {}",
-            result
+            "should strip Downloading: {result}"
         );
         assert!(
             !result.contains("Finished"),
-            "should strip Finished: {}",
-            result
+            "should strip Finished: {result}"
         );
         assert!(
             result.contains("cargo nextest: 10 passed"),
-            "got: {}",
-            result
+            "got: {result}"
         );
     }
 
     #[test]
     fn test_filter_cargo_nextest_empty() {
         let result = filter_cargo_nextest("");
-        assert!(result.is_empty(), "got: {}", result);
+        assert!(result.is_empty(), "got: {result}");
     }
 
     #[test]
     fn test_filter_cargo_nextest_cancellation_notice() {
-        let output = r#"    Starting 3 tests across 1 binary
+        let output = r"    Starting 3 tests across 1 binary
         FAIL [   0.005s] (1/3) proj tests::bad
 
   stderr ───
@@ -2060,39 +2018,35 @@ error: test run failed
      Summary [   0.010s] 3 tests run: 2 passed, 1 failed
         FAIL [   0.005s] (1/3) proj tests::bad
 error: test run failed
-"#;
+";
         let result = filter_cargo_nextest(output);
         assert!(
             result.contains("Cancelling due to test failure"),
-            "should include cancel notice: {}",
-            result
+            "should include cancel notice: {result}"
         );
         assert!(
             result.contains("1 failed"),
-            "should show failure count: {}",
-            result
+            "should show failure count: {result}"
         );
         // Post-summary recap must not duplicate FAIL headers
         assert_eq!(
             result.matches("FAIL [").count(),
             1,
-            "should have exactly 1 FAIL header (no post-summary duplicate): {}",
-            result
+            "should have exactly 1 FAIL header (no post-summary duplicate): {result}"
         );
     }
 
     #[test]
     fn test_filter_cargo_nextest_summary_regex_fallback() {
-        let output = r#"    Starting 5 tests across 1 binary
+        let output = r"    Starting 5 tests across 1 binary
         PASS [   0.005s] (5/5) test_last
 ────────────────────────────
      Summary MALFORMED LINE
-"#;
+";
         let result = filter_cargo_nextest(output);
         assert!(
             result.contains("Summary MALFORMED"),
-            "should fall back to raw summary: {}",
-            result
+            "should fall back to raw summary: {result}"
         );
     }
 
@@ -2105,9 +2059,9 @@ error: test run failed
         let input = "   Compiling libc v0.2.153\n   Compiling cfg-if v1.0.0\n   Compiling rtk v0.5.0\n    Finished dev [unoptimized + debuginfo] target(s) in 15.23s\n";
         let mut f = BlockStreamFilter::new(CargoBuildHandler::new());
         let result = run_block_filter(&mut f, input, 0);
-        assert!(result.contains("3 crates compiled"), "got: {}", result);
-        assert!(result.contains("Finished"), "got: {}", result);
-        assert!(!result.contains("Compiling"), "got: {}", result);
+        assert!(result.contains("3 crates compiled"), "got: {result}");
+        assert!(result.contains("Finished"), "got: {result}");
+        assert!(!result.contains("Compiling"), "got: {result}");
     }
 
     #[test]
@@ -2123,15 +2077,15 @@ error: aborting due to 1 previous error
 "#;
         let mut f = BlockStreamFilter::new(CargoBuildHandler::new());
         let result = run_block_filter(&mut f, input, 1);
-        assert!(result.contains("E0308"), "got: {}", result);
-        assert!(result.contains("mismatched types"), "got: {}", result);
-        assert!(result.contains("1 errors"), "got: {}", result);
-        assert!(!result.contains("aborting"), "got: {}", result);
+        assert!(result.contains("E0308"), "got: {result}");
+        assert!(result.contains("mismatched types"), "got: {result}");
+        assert!(result.contains("1 errors"), "got: {result}");
+        assert!(!result.contains("aborting"), "got: {result}");
     }
 
     #[test]
     fn test_cargo_test_stream_all_pass() {
-        let input = r#"   Compiling rtk v0.5.0
+        let input = r"   Compiling rtk v0.5.0
     Finished test [unoptimized + debuginfo] target(s) in 2.53s
      Running target/debug/deps/rtk-abc123
 
@@ -2141,20 +2095,19 @@ test utils::tests::test_truncate_long_string ... ok
 test utils::tests::test_strip_ansi_simple ... ok
 
 test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
-"#;
+";
         let mut f = BlockStreamFilter::new(CargoTestHandler::new());
         let result = run_block_filter(&mut f, input, 0);
         assert!(
             result.contains("cargo test: 15 passed (1 suite, 0.01s)"),
-            "got: {}",
-            result
+            "got: {result}"
         );
-        assert!(!result.contains("Compiling"), "got: {}", result);
+        assert!(!result.contains("Compiling"), "got: {result}");
     }
 
     #[test]
     fn test_cargo_test_stream_failures() {
-        let input = r#"running 5 tests
+        let input = r"running 5 tests
 test foo::test_a ... ok
 test foo::test_b ... FAILED
 test foo::test_c ... ok
@@ -2168,16 +2121,16 @@ failures:
     foo::test_b
 
 test result: FAILED. 4 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out
-"#;
+";
         let mut f = BlockStreamFilter::new(CargoTestHandler::new());
         let result = run_block_filter(&mut f, input, 1);
-        assert!(result.contains("test_b"), "got: {}", result);
-        assert!(result.contains("panicked"), "got: {}", result);
+        assert!(result.contains("test_b"), "got: {result}");
+        assert!(result.contains("panicked"), "got: {result}");
     }
 
     #[test]
     fn test_cargo_test_stream_multi_suite() {
-        let input = r#"     Running unittests src/lib.rs (target/debug/deps/rtk-abc123)
+        let input = r"     Running unittests src/lib.rs (target/debug/deps/rtk-abc123)
 
 running 50 tests
 test result: ok. 50 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.45s
@@ -2186,13 +2139,12 @@ test result: ok. 50 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fin
 
 running 30 tests
 test result: ok. 30 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.30s
-"#;
+";
         let mut f = BlockStreamFilter::new(CargoTestHandler::new());
         let result = run_block_filter(&mut f, input, 0);
         assert!(
             result.contains("cargo test: 80 passed (2 suites, 0.75s)"),
-            "got: {}",
-            result
+            "got: {result}"
         );
     }
 
@@ -2210,7 +2162,7 @@ error: could not compile `rtk` (test "repro_compile_fail") due to 1 previous err
 "#;
         let mut f = BlockStreamFilter::new(CargoTestHandler::new());
         let result = run_block_filter(&mut f, input, 1);
-        assert!(result.contains("cargo test:"), "got: {}", result);
-        assert!(result.contains("1 errors"), "got: {}", result);
+        assert!(result.contains("cargo test:"), "got: {result}");
+        assert!(result.contains("1 errors"), "got: {result}");
     }
 }

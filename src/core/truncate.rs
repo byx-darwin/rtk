@@ -46,8 +46,8 @@ mod tests {
     // the offset never empties a non-zero cap. `usize::MAX` covers a wraparound bug.
     #[test]
     fn reduced_is_underflow_safe_across_all_inputs() {
-        for cap in 0..=64usize {
-            for by in [0usize, 1, 5, 10, 64, usize::MAX] {
+        for cap in 0..=64_usize {
+            for by in [0_usize, 1, 5, 10, 64, usize::MAX] {
                 let r = reduced(cap, by);
                 assert!(r <= cap, "reduced({cap}, {by}) = {r} exceeds cap (wrapped)");
                 if cap == 0 {

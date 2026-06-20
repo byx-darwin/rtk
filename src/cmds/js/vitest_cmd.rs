@@ -242,7 +242,7 @@ pub fn run_test(command: &Commands, args: &[String], verbose: u8) -> Result<i32>
         cmd.arg(arg);
     }
 
-    let result = exec_capture(&mut cmd).context(format!("Failed to run {}", framework))?;
+    let result = exec_capture(&mut cmd).context(format!("Failed to run {framework}"))?;
     let combined = result.combined();
 
     // Parse output using VitestParser
@@ -252,7 +252,7 @@ pub fn run_test(command: &Commands, args: &[String], verbose: u8) -> Result<i32>
     let filtered = match parse_result {
         ParseResult::Full(data) => {
             if verbose > 0 {
-                eprintln!("{} run (Tier 1: Full JSON parse)", framework);
+                eprintln!("{framework} run (Tier 1: Full JSON parse)");
             }
             data.format(mode)
         }
@@ -269,16 +269,16 @@ pub fn run_test(command: &Commands, args: &[String], verbose: u8) -> Result<i32>
     };
 
     if let Some(hint) =
-        crate::core::tee::tee_and_hint(&combined, format!("{}_run", framework).as_str(), result.exit_code)
+        crate::core::tee::tee_and_hint(&combined, format!("{framework}_run").as_str(), result.exit_code)
     {
-        println!("{}\n{}", filtered, hint);
+        println!("{filtered}\n{hint}");
     } else {
-        println!("{}", filtered);
+        println!("{filtered}");
     }
 
     timer.track(
-        format!("{} run", framework).as_str(),
-        format!("rtk {} run", framework).as_str(),
+        format!("{framework} run").as_str(),
+        format!("rtk {framework} run").as_str(),
         &combined,
         &filtered,
     );
@@ -317,11 +317,11 @@ mod tests {
 
     #[test]
     fn test_vitest_parser_regex_fallback() {
-        let text = r#"
+        let text = r"
  Test Files  2 passed (2)
       Tests  13 passed (13)
    Duration  450ms
-        "#;
+        ";
 
         let result = VitestParser::parse(text);
         assert_eq!(result.tier(), 2); // Degraded
@@ -345,7 +345,7 @@ mod tests {
         let input = "\x1b[32m✓\x1b[0m test passed";
         let output = strip_ansi(input);
         assert_eq!(output, "✓ test passed");
-        assert!(!output.contains("\x1b"));
+        assert!(!output.contains('\x1b'));
     }
 
     #[test]

@@ -7,6 +7,8 @@ use crate::core::utils::{resolved_command, tool_exists};
 use anyhow::{Context, Result};
 use serde::Deserialize;
 
+use std::fmt::Write;
+
 #[derive(Debug, Deserialize)]
 struct Package {
     name: String,
@@ -31,7 +33,7 @@ pub fn run(args: &[String], verbose: u8) -> Result<i32> {
     }
 
     // Detect subcommand
-    let subcommand = args.first().map(|s| s.as_str()).unwrap_or("");
+    let subcommand = args.first().map(std::string::String::as_str).unwrap_or("");
 
     let (cmd_str, filtered, exit_code) = match subcommand {
         "list" => run_list(base_cmd, &args[1..], verbose)?,
@@ -70,16 +72,16 @@ fn run_list(base_cmd: &str, args: &[String], verbose: u8) -> Result<(String, Str
     }
 
     if verbose > 0 {
-        eprintln!("Running: {} pip list --format=json", base_cmd);
+        eprintln!("Running: {base_cmd} pip list --format=json");
     }
 
     let result = exec_capture(&mut cmd)
-        .with_context(|| format!("Failed to run {} pip list", base_cmd))?;
+        .with_context(|| format!("Failed to run {base_cmd} pip list"))?;
 
     let raw = format!("{}\n{}", result.stdout, result.stderr);
 
     let filtered = filter_pip_list(&result.stdout);
-    println!("{}", filtered);
+    println!("{filtered}");
 
     Ok((raw, filtered, result.exit_code))
 }
@@ -98,16 +100,16 @@ fn run_outdated(base_cmd: &str, args: &[String], verbose: u8) -> Result<(String,
     }
 
     if verbose > 0 {
-        eprintln!("Running: {} pip list --outdated --format=json", base_cmd);
+        eprintln!("Running: {base_cmd} pip list --outdated --format=json");
     }
 
     let result = exec_capture(&mut cmd)
-        .with_context(|| format!("Failed to run {} pip list --outdated", base_cmd))?;
+        .with_context(|| format!("Failed to run {base_cmd} pip list --outdated"))?;
 
     let raw = format!("{}\n{}", result.stdout, result.stderr);
 
     let filtered = filter_pip_outdated(&result.stdout);
-    println!("{}", filtered);
+    println!("{filtered}");
 
     Ok((raw, filtered, result.exit_code))
 }
@@ -143,7 +145,7 @@ fn filter_pip_list(output: &str) -> String {
     let packages: Vec<Package> = match serde_json::from_str(output) {
         Ok(p) => p,
         Err(e) => {
-            return format!("pip list (JSON parse failed: {})", e);
+            return format!("pip list (JSON parse failed: {e})");
         }
     };
 
@@ -152,7 +154,7 @@ fn filter_pip_list(output: &str) -> String {
     }
 
     let mut result = String::new();
-    result.push_str(&format!("pip list: {} packages\n", packages.len()));
+    let _ = writeln!(result, "pip list: {} packages", packages.len());
 
     // Group by first letter for easier scanning
     let mut by_letter: std::collections::HashMap<char, Vec<&Package>> =
@@ -173,14 +175,14 @@ fn filter_pip_list(output: &str) -> String {
     const MAX_PER_LETTER: usize = CAP_INVENTORY;
     for letter in letters {
         let pkgs = by_letter.get(letter).unwrap();
-        result.push_str(&format!("\n[{}]\n", letter.to_uppercase()));
+        let _ = write!(result, "\n[{}]\n", letter.to_uppercase());
 
         for pkg in pkgs.iter().take(MAX_PER_LETTER) {
-            result.push_str(&format!("  {} ({})\n", pkg.name, pkg.version));
+            let _ = writeln!(result, "  {} ({})", pkg.name, pkg.version);
         }
 
         if pkgs.len() > MAX_PER_LETTER {
-            result.push_str(&format!("  ... +{} more\n", pkgs.len() - MAX_PER_LETTER));
+            let _ = writeln!(result, "  ... +{} more", pkgs.len() - MAX_PER_LETTER);
         }
     }
 
@@ -192,7 +194,7 @@ fn filter_pip_outdated(output: &str) -> String {
     let packages: Vec<Package> = match serde_json::from_str(output) {
         Ok(p) => p,
         Err(e) => {
-            return format!("pip outdated (JSON parse failed: {})", e);
+            return format!("pip outdated (JSON parse failed: {e})");
         }
     };
 
@@ -201,25 +203,21 @@ fn filter_pip_outdated(output: &str) -> String {
     }
 
     let mut result = String::new();
-    result.push_str(&format!("pip outdated: {} packages\n", packages.len()));
+    let _ = writeln!(result, "pip outdated: {} packages", packages.len());
 
     const MAX_PIP_PACKAGES: usize = CAP_LIST;
     for (i, pkg) in packages.iter().take(MAX_PIP_PACKAGES).enumerate() {
         let latest = pkg.latest_version.as_deref().unwrap_or("unknown");
-        result.push_str(&format!(
-            "{}. {} ({} → {})\n",
-            i + 1,
-            pkg.name,
-            pkg.version,
-            latest
-        ));
+        let _ = writeln!(result, "{}. {} ({} → {})",
+i + 1,
+pkg.name,
+pkg.version,
+latest);
     }
 
     if packages.len() > MAX_PIP_PACKAGES {
-        result.push_str(&format!(
-            "\n... +{} more packages\n",
-            packages.len() - MAX_PIP_PACKAGES
-        ));
+        let _ = write!(result, "\n... +{} more packages\n",
+packages.len() - MAX_PIP_PACKAGES);
     }
 
     result.push_str("\n[hint] Run `pip install --upgrade <package>` to update\n");

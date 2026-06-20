@@ -1,7 +1,7 @@
 //! AWS CLI output compression.
 //!
 //! Replaces verbose `--output table`/`text` with JSON, then compresses.
-//! Specialized filters for high-frequency commands (STS, S3, EC2, ECS, RDS, CloudFormation).
+//! Specialized filters for high-frequency commands (STS, S3, EC2, ECS, RDS, `CloudFormation`).
 
 use crate::core::tee::force_tee_hint;
 use crate::core::tracking;
@@ -15,6 +15,9 @@ use anyhow::{Context, Result};
 use lazy_static::lazy_static;
 use regex::Regex;
 use serde_json::Value;
+
+use std::fmt::Write;
+
 
 const MAX_ITEMS: usize = CAP_LIST;
 const JSON_COMPRESS_DEPTH: usize = 4;
@@ -202,7 +205,7 @@ pub fn run(subcommand: &str, args: &[String], verbose: u8) -> Result<i32> {
 /// Mutating/transfer operations (s3 cp, s3 sync, s3 mb, etc.) emit plain text progress
 /// and do not accept --output json, so we must not inject it for them.
 fn is_structured_operation(args: &[String]) -> bool {
-    let op = args.first().map(|s| s.as_str()).unwrap_or("");
+    let op = args.first().map_or("", |s| s.as_str());
     // Exclude s3 sync/cp (they're text operations)
     if op == "sync" || op == "cp" {
         return false;
@@ -215,7 +218,7 @@ fn is_structured_operation(args: &[String]) -> bool {
         || op == "receive-message"
 }
 
-/// Generic strategy: force --output json for structured ops, compress via json_cmd compact (values preserved)
+/// Generic strategy: force --output json for structured ops, compress via `json_cmd` compact (values preserved)
 fn run_generic(subcommand: &str, args: &[String], verbose: u8, full_sub: &str) -> Result<i32> {
     let timer = tracking::TimedExecution::start();
 
@@ -238,7 +241,7 @@ fn run_generic(subcommand: &str, args: &[String], verbose: u8, full_sub: &str) -
     }
 
     if verbose > 0 {
-        eprintln!("Running: aws {}", full_sub);
+        eprintln!("Running: aws {full_sub}");
     }
 
     let output = cmd.output().context("Failed to run aws CLI")?;
@@ -247,8 +250,8 @@ fn run_generic(subcommand: &str, args: &[String], verbose: u8, full_sub: &str) -
 
     if !output.status.success() {
         timer.track(
-            &format!("aws {}", full_sub),
-            &format!("rtk aws {}", full_sub),
+            &format!("aws {full_sub}"),
+            &format!("rtk aws {full_sub}"),
             &stderr,
             &stderr,
         );
@@ -256,21 +259,18 @@ fn run_generic(subcommand: &str, args: &[String], verbose: u8, full_sub: &str) -
         return Ok(crate::core::utils::exit_code_from_output(&output, "aws"));
     }
 
-    let filtered = match json_cmd::filter_json_compact(&raw, JSON_COMPRESS_DEPTH) {
-        Ok(compact) => {
-            println!("{}", compact);
-            compact
-        }
-        Err(_) => {
-            // Fallback: print raw (maybe not JSON)
-            print!("{}", raw);
-            raw.clone()
-        }
+    let filtered = if let Ok(compact) = json_cmd::filter_json_compact(&raw, JSON_COMPRESS_DEPTH) {
+        println!("{compact}");
+        compact
+    } else {
+        // Fallback: print raw (maybe not JSON)
+        print!("{raw}");
+        raw.clone()
     };
 
     timer.track(
-        &format!("aws {}", full_sub),
-        &format!("rtk aws {}", full_sub),
+        &format!("aws {full_sub}"),
+        &format!("rtk aws {full_sub}"),
         &raw,
         &filtered,
     );
@@ -308,12 +308,12 @@ fn run_aws_json(
 
     let cmd_desc = format!("aws {}", sub_args.join(" "));
     if verbose > 0 {
-        eprintln!("Running: {}", cmd_desc);
+        eprintln!("Running: {cmd_desc}");
     }
 
     let output = cmd
         .output()
-        .context(format!("Failed to run {}", cmd_desc))?;
+        .context(format!("Failed to run {cmd_desc}"))?;
     let stdout = String::from_utf8_lossy(&output.stdout).to_string();
     let stderr = String::from_utf8_lossy(&output.stderr).to_string();
 
@@ -333,7 +333,7 @@ fn run_aws_filtered(
     filter_fn: fn(&str) -> Option<FilterResult>,
 ) -> Result<i32> {
     let cmd_label = format!("aws {}", sub_args.join(" "));
-    let rtk_label = format!("rtk {}", cmd_label);
+    let rtk_label = format!("rtk {cmd_label}");
     let slug = cmd_label.replace(' ', "_");
     let timer = tracking::TimedExecution::start();
     let (stdout, stderr, status) = run_aws_json(sub_args, extra_args, verbose)?;
@@ -342,7 +342,7 @@ fn run_aws_filtered(
     let raw = if stderr.is_empty() {
         stdout.clone()
     } else {
-        format!("{}\n{}", stdout, stderr)
+        format!("{stdout}\n{stderr}")
     };
 
     if !status.success() {
@@ -396,7 +396,7 @@ fn run_s3_ls(extra_args: &[String], verbose: u8) -> Result<i32> {
     let raw = if stderr.is_empty() {
         stdout.clone()
     } else {
-        format!("{}\n{}", stdout, stderr)
+        format!("{stdout}\n{stderr}")
     };
     if !output.status.success() {
         let exit_code = exit_code_from_output(&output, "aws");
@@ -427,9 +427,9 @@ fn run_s3_ls(extra_args: &[String], verbose: u8) -> Result<i32> {
 /// Run s3 sync/cp (text output, not JSON)
 fn run_s3_transfer(operation: &str, extra_args: &[String], verbose: u8) -> Result<i32> {
     let timer = tracking::TimedExecution::start();
-    let cmd_label = format!("aws s3 {}", operation);
-    let rtk_label = format!("rtk aws s3 {}", operation);
-    let slug = format!("aws_s3_{}", operation);
+    let cmd_label = format!("aws s3 {operation}");
+    let rtk_label = format!("rtk aws s3 {operation}");
+    let slug = format!("aws_s3_{operation}");
 
     let mut cmd = resolved_command("aws");
     cmd.args(["s3", operation]);
@@ -443,13 +443,13 @@ fn run_s3_transfer(operation: &str, extra_args: &[String], verbose: u8) -> Resul
 
     let output = cmd
         .output()
-        .context(format!("Failed to run {}", cmd_label))?;
+        .context(format!("Failed to run {cmd_label}"))?;
     let stdout = String::from_utf8_lossy(&output.stdout).to_string();
     let stderr = String::from_utf8_lossy(&output.stderr).to_string();
     let raw = if stderr.is_empty() {
         stdout.clone()
     } else {
-        format!("{}\n{}", stdout, stderr)
+        format!("{stdout}\n{stderr}")
     };
     if !output.status.success() {
         let exit_code = exit_code_from_output(&output, "aws");
@@ -485,7 +485,7 @@ fn filter_sts_identity(json_str: &str) -> Option<FilterResult> {
     let v: Value = serde_json::from_str(json_str).ok()?;
     let account = v["Account"].as_str().unwrap_or("?");
     let arn = v["Arn"].as_str().unwrap_or("?");
-    Some(FilterResult::new(format!("AWS: {} {}", account, arn)))
+    Some(FilterResult::new(format!("AWS: {account} {arn}")))
 }
 
 fn filter_s3_ls(output: &str) -> FilterResult {
@@ -538,8 +538,7 @@ fn filter_ec2_instances(json_str: &str) -> Option<FilterResult> {
                 };
 
                 instances.push(format!(
-                    "{} {} {} {} pub:{} vpc:{} subnet:{} sg:[{}] ({})",
-                    id, state, itype, private_ip, public_ip, vpc, subnet, sg_str, name
+                    "{id} {state} {itype} {private_ip} pub:{public_ip} vpc:{vpc} subnet:{subnet} sg:[{sg_str}] ({name})"
                 ));
             }
         }
@@ -547,14 +546,14 @@ fn filter_ec2_instances(json_str: &str) -> Option<FilterResult> {
 
     let total = instances.len();
     let truncated = total > MAX_ITEMS;
-    let mut result = format!("EC2: {} instances\n", total);
+    let mut result = format!("EC2: {total} instances\n");
 
     for inst in instances.iter().take(MAX_ITEMS) {
-        result.push_str(&format!("  {}\n", inst));
+        let _ = writeln!(result, "  {inst}");
     }
 
     if truncated {
-        result.push_str(&format!("  … +{} more\n", total - MAX_ITEMS));
+        let _ = writeln!(result, "  … +{} more", total - MAX_ITEMS);
     }
 
     let text = result.trim_end().to_string();
@@ -599,8 +598,7 @@ fn filter_ecs_describe_services(json_str: &str) -> Option<FilterResult> {
         let desired = svc["desiredCount"].as_i64().unwrap_or(0);
         let launch = svc["launchType"].as_str().unwrap_or("?");
         result.push(format!(
-            "{} {} {}/{} ({})",
-            name, status, running, desired, launch
+            "{name} {status} {running}/{desired} ({launch})"
         ));
     }
 
@@ -628,8 +626,7 @@ fn filter_rds_instances(json_str: &str) -> Option<FilterResult> {
         let endpoint = db["Endpoint"]["Address"].as_str().unwrap_or("-");
         let port = db["Endpoint"]["Port"].as_i64().unwrap_or(0);
         result.push(format!(
-            "{} {} {} {} {} {}:{}",
-            name, engine, version, class, status, endpoint, port
+            "{name} {engine} {version} {class} {status} {endpoint}:{port}"
         ));
     }
 
@@ -686,7 +683,7 @@ fn filter_cfn_describe_stacks(json_str: &str) -> Option<FilterResult> {
             for out in outputs {
                 let key = out["OutputKey"].as_str().unwrap_or("?");
                 let val = out["OutputValue"].as_str().unwrap_or("?");
-                result.push(format!("  {}={}", key, val));
+                result.push(format!("  {key}={val}"));
             }
         }
     }
@@ -706,10 +703,10 @@ const MAX_LOG_EVENTS: usize = CAP_INVENTORY;
 /// Convert days since Unix epoch to (year, month, day). Civil calendar, UTC.
 fn days_to_ymd(days: i64) -> (i64, i64, i64) {
     // Algorithm from http://howardhinnant.github.io/date_algorithms.html
-    let z = days + 719468;
-    let era = if z >= 0 { z } else { z - 146096 } / 146097;
-    let doe = z - era * 146097;
-    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+    let z = days + 719_468;
+    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
     let y = yoe + era * 400;
     let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
     let mp = (5 * doy + 2) / 153;
@@ -733,14 +730,14 @@ fn filter_logs_events(json_str: &str) -> Option<FilterResult> {
             Some(ts) if ts > 0 => {
                 let epoch_secs = ts / 1000;
                 // Days since Unix epoch
-                let days = epoch_secs / 86400;
-                let time_of_day = epoch_secs % 86400;
+                let days = epoch_secs / 86_400;
+                let time_of_day = epoch_secs % 86_400;
                 let h = time_of_day / 3600;
                 let m = (time_of_day % 3600) / 60;
                 let s = time_of_day % 60;
                 // Convert days to Y-M-D (simplified: good through 2099)
                 let (y, mo, d) = days_to_ymd(days);
-                format!("{:04}-{:02}-{:02} {:02}:{:02}:{:02}", y, mo, d, h, m, s)
+                format!("{y:04}-{mo:02}-{d:02} {h:02}:{m:02}:{s:02}")
             }
             _ => "??:??:??".to_string(),
         };
@@ -756,7 +753,7 @@ fn filter_logs_events(json_str: &str) -> Option<FilterResult> {
             msg.to_string()
         };
 
-        lines.push(format!("{} {}", time_str, compact_msg));
+        lines.push(format!("{time_str} {compact_msg}"));
     }
 
     if truncated {
@@ -776,8 +773,8 @@ fn filter_cfn_events(json_str: &str) -> Option<FilterResult> {
     let events = v["StackEvents"].as_array()?;
 
     let mut failed = Vec::new();
-    let mut failed_count = 0usize;
-    let mut success_count = 0usize;
+    let mut failed_count = 0_usize;
+    let mut success_count = 0_usize;
 
     for event in events {
         let status = event["ResourceStatus"].as_str().unwrap_or("?");
@@ -788,16 +785,15 @@ fn filter_cfn_events(json_str: &str) -> Option<FilterResult> {
             .unwrap_or(resource_type_raw);
         let ts = event["Timestamp"]
             .as_str()
-            .map(truncate_iso_date)
-            .unwrap_or("?");
+            .map_or("?", truncate_iso_date);
 
         if status.contains("FAILED") || status.contains("ROLLBACK") {
             failed_count += 1;
             if failed.len() < MAX_ITEMS {
                 let reason = event["ResourceStatusReason"].as_str().unwrap_or("");
-                let mut line = format!("{} {} {} {}", ts, logical_id, resource_type, status);
+                let mut line = format!("{ts} {logical_id} {resource_type} {status}");
                 if !reason.is_empty() {
-                    line.push_str(&format!(" REASON: {}", reason));
+                    let _ = write!(line, " REASON: {reason}");
                 }
                 failed.push(line);
             }
@@ -809,19 +805,18 @@ fn filter_cfn_events(json_str: &str) -> Option<FilterResult> {
     let total_events = events.len();
     let mut lines = Vec::new();
     lines.push(format!(
-        "CloudFormation: {} events ({} failed, {} successful)",
-        total_events, failed_count, success_count
+        "CloudFormation: {total_events} events ({failed_count} failed, {success_count} successful)"
     ));
 
     if !failed.is_empty() {
         lines.push("--- FAILURES ---".to_string());
         for f in &failed {
-            lines.push(format!("  {}", f));
+            lines.push(format!("  {f}"));
         }
     }
 
     if success_count > 0 {
-        lines.push(format!("+ {} successful resources", success_count));
+        lines.push(format!("+ {success_count} successful resources"));
     }
 
     // Truncate if huge number of events
@@ -850,8 +845,7 @@ fn filter_lambda_list(json_str: &str) -> Option<FilterResult> {
         let state = func["State"].as_str().unwrap_or("active");
         // SECURITY: Environment is intentionally NOT read (may contain secrets)
         result.push(format!(
-            "{} {} {}MB {}s {}",
-            name, runtime, memory, timeout, state
+            "{name} {runtime} {memory}MB {timeout}s {state}"
         ));
     }
 
@@ -875,13 +869,11 @@ fn filter_lambda_get(json_str: &str) -> Option<FilterResult> {
     let state = config["State"].as_str().unwrap_or("active");
     let last_modified = config["LastModified"]
         .as_str()
-        .map(truncate_iso_date)
-        .unwrap_or("?");
+        .map_or("?", truncate_iso_date);
     // SECURITY: Environment and Code.Location intentionally NOT read
 
     let mut text = format!(
-        "{} {} {} {}MB {}s {} {}",
-        name, runtime, handler, memory, timeout, state, last_modified
+        "{name} {runtime} {handler} {memory}MB {timeout}s {state} {last_modified}"
     );
 
     // Show layer names if present
@@ -900,7 +892,7 @@ fn filter_lambda_get(json_str: &str) -> Option<FilterResult> {
                     }
                 })
                 .collect();
-            text.push_str(&format!("\n  layers: {}", layer_names.join(", ")));
+            let _ = write!(text, "\n  layers: {}", layer_names.join(", "));
         }
     }
 
@@ -909,7 +901,7 @@ fn filter_lambda_get(json_str: &str) -> Option<FilterResult> {
 
 // --- P1 filters: IAM, DynamoDB, ECS tasks ---
 
-/// Extract principal services/accounts from AssumeRolePolicyDocument.
+/// Extract principal services/accounts from `AssumeRolePolicyDocument`.
 /// Returns compact list like ["lambda.amazonaws.com", "ecs-tasks.amazonaws.com"]
 /// instead of the full 200+ token JSON policy document.
 fn extract_assume_principals(role: &Value) -> Vec<String> {
@@ -966,8 +958,7 @@ fn filter_iam_roles(json_str: &str) -> Option<FilterResult> {
         let name = role["RoleName"].as_str().unwrap_or("?");
         let date = role["CreateDate"]
             .as_str()
-            .map(truncate_iso_date)
-            .unwrap_or("?");
+            .map_or("?", truncate_iso_date);
         let desc = role["Description"].as_str().unwrap_or("");
 
         // Extract principals from AssumeRolePolicyDocument (compact, not full JSON)
@@ -979,9 +970,9 @@ fn filter_iam_roles(json_str: &str) -> Option<FilterResult> {
         };
 
         if desc.is_empty() {
-            result.push(format!("{} {}{}", name, date, principal_str));
+            result.push(format!("{name} {date}{principal_str}"));
         } else {
-            result.push(format!("{} {} [{}]{}", name, date, desc, principal_str));
+            result.push(format!("{name} {date} [{desc}]{principal_str}"));
         }
     }
 
@@ -1005,9 +996,8 @@ fn filter_iam_users(json_str: &str) -> Option<FilterResult> {
         let name = user["UserName"].as_str().unwrap_or("?");
         let date = user["CreateDate"]
             .as_str()
-            .map(truncate_iso_date)
-            .unwrap_or("?");
-        result.push(format!("{} created:{}", name, date));
+            .map_or("?", truncate_iso_date);
+        result.push(format!("{name} created:{date}"));
     }
 
     let text = join_with_overflow(&result, total, MAX_ITEMS, "users");
@@ -1018,7 +1008,7 @@ fn filter_iam_users(json_str: &str) -> Option<FilterResult> {
     })
 }
 
-/// Recursively unwrap DynamoDB typed values to plain JSON.
+/// Recursively unwrap `DynamoDB` typed values to plain JSON.
 /// `{"S": "foo"}` -> `"foo"`, `{"N": "42"}` -> `42`, `{"M": {...}}` -> unwrapped object, etc.
 fn unwrap_dynamodb_value(val: &Value, depth: usize) -> Value {
     if depth > 10 {
@@ -1112,12 +1102,12 @@ fn filter_dynamodb_items(json_str: &str) -> Option<FilterResult> {
     let truncated = total > MAX_ITEMS;
 
     let mut lines = Vec::new();
-    lines.push(format!("Count: {}/{}", count, scanned));
+    lines.push(format!("Count: {count}/{scanned}"));
 
     // Show ConsumedCapacity if present
     if let Some(capacity) = v["ConsumedCapacity"].as_object() {
         if let Some(units) = capacity["CapacityUnits"].as_f64() {
-            lines.push(format!("Capacity: {} RCU", units));
+            lines.push(format!("Capacity: {units} RCU"));
         }
     }
 
@@ -1166,8 +1156,8 @@ fn filter_ecs_tasks(json_str: &str) -> Option<FilterResult> {
                         let cstatus = c["lastStatus"].as_str().unwrap_or("?");
                         let exit = c["exitCode"].as_i64();
                         match exit {
-                            Some(code) => format!("{}:{}(exit:{})", name, cstatus, code),
-                            None => format!("{}:{}", name, cstatus),
+                            Some(code) => format!("{name}:{cstatus}(exit:{code})"),
+                            None => format!("{name}:{cstatus}"),
                         }
                     })
                     .collect()
@@ -1178,7 +1168,7 @@ fn filter_ecs_tasks(json_str: &str) -> Option<FilterResult> {
         let reason_str = if stopped_reason.is_empty() {
             String::new()
         } else {
-            format!(" reason:{}", stopped_reason)
+            format!(" reason:{stopped_reason}")
         };
 
         result.push(format!(
@@ -1207,8 +1197,8 @@ fn format_sg_rule(perm: &Value) -> String {
     let from_port = perm["FromPort"].as_i64();
     let to_port = perm["ToPort"].as_i64();
     let port = match (from_port, to_port) {
-        (Some(f), Some(t)) if f == t => format!("{}", f),
-        (Some(f), Some(t)) => format!("{}-{}", f, t),
+        (Some(f), Some(t)) if f == t => format!("{f}"),
+        (Some(f), Some(t)) => format!("{f}-{t}"),
         _ => "*".to_string(),
     };
 
@@ -1241,9 +1231,9 @@ fn format_sg_rule(perm: &Value) -> String {
     };
 
     if proto == "all" {
-        format!("all<-{}", src)
+        format!("all<-{src}")
     } else {
-        format!("{}/{}<-{}", proto, port, src)
+        format!("{proto}/{port}<-{src}")
     }
 }
 
@@ -1280,8 +1270,7 @@ fn filter_security_groups(json_str: &str) -> Option<FilterResult> {
         };
 
         result.push(format!(
-            "{} ({}) ingress: {} | egress: {}",
-            name, id, ingress_str, egress_str
+            "{name} ({id}) ingress: {ingress_str} | egress: {egress_str}"
         ));
     }
 
@@ -1307,8 +1296,7 @@ fn filter_s3_objects(json_str: &str) -> Option<FilterResult> {
         let size = obj["Size"].as_u64().unwrap_or(0);
         let modified = obj["LastModified"]
             .as_str()
-            .map(truncate_iso_date)
-            .unwrap_or("?");
+            .map_or("?", truncate_iso_date);
         result.push(format!("{} {} {}", key, human_bytes(size), modified));
     }
 
@@ -1330,7 +1318,7 @@ fn filter_eks_cluster(json_str: &str) -> Option<FilterResult> {
     let endpoint = cluster["endpoint"].as_str().unwrap_or("?");
     // certificateAuthority intentionally NOT read (base64 cert, 1000+ chars)
 
-    let text = format!("{} {} k8s/{} {}", name, status, version, endpoint);
+    let text = format!("{name} {status} k8s/{version} {endpoint}");
     Some(FilterResult::new(text))
 }
 
@@ -1353,7 +1341,7 @@ fn filter_sqs_messages(json_str: &str) -> Option<FilterResult> {
         let body = msg["Body"].as_str().unwrap_or("?");
         let body_truncated = crate::core::utils::truncate(body, 200);
         // ReceiptHandle intentionally NOT read (200+ chars of opaque garbage)
-        result.push(format!("{} {}", id_short, body_truncated));
+        result.push(format!("{id_short} {body_truncated}"));
     }
 
     let text = join_with_overflow(&result, total, MAX_ITEMS, "messages");
@@ -1379,7 +1367,7 @@ fn filter_dynamodb_get_item(json_str: &str) -> Option<FilterResult> {
     // Show ConsumedCapacity if present
     if let Some(capacity) = v["ConsumedCapacity"].as_object() {
         if let Some(units) = capacity["CapacityUnits"].as_f64() {
-            lines.push(format!("Capacity: {} RCU", units));
+            lines.push(format!("Capacity: {units} RCU"));
         }
     }
 
@@ -1397,7 +1385,7 @@ fn filter_logs_query_results(json_str: &str) -> Option<FilterResult> {
 
     // Show status
     if let Some(status) = v["status"].as_str() {
-        lines.push(format!("Status: {}", status));
+        lines.push(format!("Status: {status}"));
     }
 
     // Extract results array (array of arrays of {field, value} objects)
@@ -1419,7 +1407,7 @@ fn filter_logs_query_results(json_str: &str) -> Option<FilterResult> {
                             Some(s) => s.to_string(),
                             None => field["value"].to_string(), // numbers, booleans
                         };
-                        Some(format!("{}={}", field_name, field_value))
+                        Some(format!("{field_name}={field_value}"))
                     })
                     .collect();
                 lines.push(field_pairs.join(" "));
@@ -1475,19 +1463,19 @@ fn filter_s3_transfer(output: &str) -> FilterResult {
 
     let mut summary_parts = Vec::new();
     if uploaded > 0 {
-        summary_parts.push(format!("{} uploaded", uploaded));
+        summary_parts.push(format!("{uploaded} uploaded"));
     }
     if downloaded > 0 {
-        summary_parts.push(format!("{} downloaded", downloaded));
+        summary_parts.push(format!("{downloaded} downloaded"));
     }
     if deleted > 0 {
-        summary_parts.push(format!("{} deleted", deleted));
+        summary_parts.push(format!("{deleted} deleted"));
     }
     if copied > 0 {
-        summary_parts.push(format!("{} copied", copied));
+        summary_parts.push(format!("{copied} copied"));
     }
     if moved > 0 {
-        summary_parts.push(format!("{} moved", moved));
+        summary_parts.push(format!("{moved} moved"));
     }
 
     let mut result_lines = Vec::new();
@@ -1519,7 +1507,7 @@ fn filter_secrets_get(json_str: &str) -> Option<FilterResult> {
 
     // Extract Name
     if let Some(name) = v["Name"].as_str() {
-        lines.push(format!("Name: {}", name));
+        lines.push(format!("Name: {name}"));
     }
 
     // Extract SecretString
@@ -1528,9 +1516,9 @@ fn filter_secrets_get(json_str: &str) -> Option<FilterResult> {
         if let Ok(secret_json) = serde_json::from_str::<Value>(secret_str) {
             let compact =
                 serde_json::to_string(&secret_json).unwrap_or_else(|_| secret_str.to_string());
-            lines.push(format!("Secret: {}", compact));
+            lines.push(format!("Secret: {compact}"));
         } else {
-            lines.push(format!("Secret: {}", secret_str));
+            lines.push(format!("Secret: {secret_str}"));
         }
     }
 
@@ -1550,13 +1538,13 @@ mod tests {
     fn test_snapshot_sts_identity() {
         let json = r#"{
     "UserId": "AIDAEXAMPLEUSERID1234",
-    "Account": "123456789012",
-    "Arn": "arn:aws:iam::123456789012:user/dev-user"
+    "Account": "123_456_789_012",
+    "Arn": "arn:aws:iam::123_456_789_012:user/dev-user"
 }"#;
         let result = filter_sts_identity(json).unwrap();
         assert_eq!(
             result.text,
-            "AWS: 123456789012 arn:aws:iam::123456789012:user/dev-user"
+            "AWS: 123_456_789_012 arn:aws:iam::123_456_789_012:user/dev-user"
         );
         assert!(!result.truncated);
     }
@@ -1577,19 +1565,19 @@ mod tests {
     fn test_filter_sts_identity() {
         let json = r#"{
             "UserId": "AIDAEXAMPLE",
-            "Account": "123456789012",
-            "Arn": "arn:aws:iam::123456789012:user/dev"
+            "Account": "123_456_789_012",
+            "Arn": "arn:aws:iam::123_456_789_012:user/dev"
         }"#;
         let result = filter_sts_identity(json).unwrap();
         assert_eq!(
             result.text,
-            "AWS: 123456789012 arn:aws:iam::123456789012:user/dev"
+            "AWS: 123_456_789_012 arn:aws:iam::123_456_789_012:user/dev"
         );
     }
 
     #[test]
     fn test_filter_sts_identity_missing_fields() {
-        let json = r#"{}"#;
+        let json = r"{}";
         let result = filter_sts_identity(json).unwrap();
         assert_eq!(result.text, "AWS: ? ?");
     }
@@ -1613,7 +1601,7 @@ mod tests {
     fn test_filter_s3_ls_overflow() {
         let mut lines = Vec::new();
         for i in 1..=50 {
-            lines.push(format!("2024-01-01 bucket{}", i));
+            lines.push(format!("2024-01-01 bucket{i}"));
         }
         let input = lines.join("\n");
         let result = filter_s3_ls(&input);
@@ -1772,7 +1760,7 @@ mod tests {
         }"#;
         let result = filter_cfn_describe_stacks(json).unwrap();
         assert!(result.text.contains("my-stack CREATE_COMPLETE 2024-01-15"));
-        assert!(!result.text.contains("="));
+        assert!(!result.text.contains('='));
     }
 
     #[test]
@@ -1780,11 +1768,11 @@ mod tests {
         let json = r#"{
     "Reservations": [{
         "ReservationId": "r-001",
-        "OwnerId": "123456789012",
+        "OwnerId": "123_456_789_012",
         "Groups": [],
         "Instances": [{
             "InstanceId": "i-0a1b2c3d4e5f00001",
-            "ImageId": "ami-0abcdef1234567890",
+            "ImageId": "ami-0abcdef1234_567_890",
             "InstanceType": "t3.micro",
             "KeyName": "my-key-pair",
             "LaunchTime": "2024-01-15T10:30:00+00:00",
@@ -1794,8 +1782,8 @@ mod tests {
             "PublicDnsName": "ec2-54-0-0-10.compute-1.amazonaws.com",
             "PublicIpAddress": "54.0.0.10",
             "State": { "Code": 16, "Name": "running" },
-            "SubnetId": "subnet-0abc123def456001",
-            "VpcId": "vpc-0abc123def456001",
+            "SubnetId": "subnet-0abc123def456_001",
+            "VpcId": "vpc-0abc123def456_001",
             "Architecture": "x86_64",
             "BlockDeviceMappings": [{ "DeviceName": "/dev/xvda", "Ebs": { "AttachTime": "2024-01-15T10:30:05+00:00", "DeleteOnTermination": true, "Status": "attached", "VolumeId": "vol-001" } }],
             "EbsOptimized": false,
@@ -1819,8 +1807,7 @@ mod tests {
         let savings = 100.0 - (output_tokens as f64 / input_tokens as f64 * 100.0);
         assert!(
             savings >= 60.0,
-            "EC2 filter: expected >=60% savings, got {:.1}%",
-            savings
+            "EC2 filter: expected >=60% savings, got {savings:.1}%"
         );
     }
 
@@ -1828,8 +1815,8 @@ mod tests {
     fn test_sts_token_savings() {
         let json = r#"{
     "UserId": "AIDAEXAMPLEUSERID1234",
-    "Account": "123456789012",
-    "Arn": "arn:aws:iam::123456789012:user/dev-user"
+    "Account": "123_456_789_012",
+    "Arn": "arn:aws:iam::123_456_789_012:user/dev-user"
 }"#;
         let result = filter_sts_identity(json).unwrap();
         let input_tokens = count_tokens(json);
@@ -1837,8 +1824,7 @@ mod tests {
         let savings = 100.0 - (output_tokens as f64 / input_tokens as f64 * 100.0);
         assert!(
             savings >= 60.0,
-            "STS identity filter: expected >=60% savings, got {:.1}%",
-            savings
+            "STS identity filter: expected >=60% savings, got {savings:.1}%"
         );
     }
 
@@ -1847,8 +1833,7 @@ mod tests {
         let mut dbs = Vec::new();
         for i in 1..=25 {
             dbs.push(format!(
-                r#"{{"DBInstanceIdentifier": "db-{}", "Engine": "postgres", "EngineVersion": "15.4", "DBInstanceClass": "db.t3.micro", "DBInstanceStatus": "available"}}"#,
-                i
+                r#"{{"DBInstanceIdentifier": "db-{i}", "Engine": "postgres", "EngineVersion": "15.4", "DBInstanceClass": "db.t3.micro", "DBInstanceStatus": "available"}}"#
             ));
         }
         let json = format!(r#"{{"DBInstances": [{}]}}"#, dbs.join(","));
@@ -1863,9 +1848,9 @@ mod tests {
     fn test_filter_logs_events() {
         let json = r#"{
             "events": [
-                {"timestamp": 1705312200000, "message": "INFO: Starting service\n", "ingestionTime": 1705312201000},
-                {"timestamp": 1705312260000, "message": "ERROR: Connection refused\n", "ingestionTime": 1705312261000},
-                {"timestamp": 1705312320000, "message": "{\"level\":\"warn\",\"msg\":\"retrying\"}\n", "ingestionTime": 1705312321000}
+                {"timestamp": 1_705_312_200_000, "message": "INFO: Starting service\n", "ingestionTime": 1_705_312_201_000},
+                {"timestamp": 1_705_312_260_000, "message": "ERROR: Connection refused\n", "ingestionTime": 1_705_312_261_000},
+                {"timestamp": 1_705_312_320_000, "message": "{\"level\":\"warn\",\"msg\":\"retrying\"}\n", "ingestionTime": 1_705_312_321_000}
             ],
             "nextForwardToken": "f/1234567890abcdef1234567890abcdef",
             "nextBackwardToken": "b/1234567890abcdef1234567890abcdef"
@@ -1877,7 +1862,7 @@ mod tests {
         assert!(result.text.contains("retrying"));
         // Pagination tokens should NOT appear
         assert!(!result.text.contains("nextForwardToken"));
-        assert!(!result.text.contains("f/1234567890"));
+        assert!(!result.text.contains("f/1_234_567_890"));
         assert!(!result.truncated);
     }
 
@@ -1887,9 +1872,9 @@ mod tests {
         for i in 0..60 {
             events.push(format!(
                 r#"{{"timestamp": {}, "message": "line {}", "ingestionTime": {}}}"#,
-                1705312200000i64 + i * 1000,
+                1705312200000_i64 + i * 1000,
                 i,
-                1705312200000i64 + i * 1000 + 100
+                1705312200000_i64 + i * 1000 + 100
             ));
         }
         let json = format!(r#"{{"events": [{}]}}"#, events.join(","));
@@ -1904,15 +1889,15 @@ mod tests {
         for i in 0..20 {
             events.push(format!(
                 r#"{{"timestamp": {}, "message": "2024-01-15T10:30:{:02}Z INFO [com.example.service.Handler] Processing request id={} user=admin@example.com action=GET /api/v1/items?limit=100&offset=0 duration={}ms", "ingestionTime": {}}}"#,
-                1705312200000i64 + i * 1000,
+                1705312200000_i64 + i * 1000,
                 i,
                 1000 + i,
                 50 + i * 10,
-                1705312200000i64 + i * 1000 + 100
+                1705312200000_i64 + i * 1000 + 100
             ));
         }
         let json = format!(
-            r#"{{"events": [{}], "nextForwardToken": "f/abcdef1234567890abcdef1234567890abcdef1234567890", "nextBackwardToken": "b/abcdef1234567890abcdef1234567890abcdef1234567890"}}"#,
+            r#"{{"events": [{}], "nextForwardToken": "f/abcdef1234567890abcdef1234567890abcdef1234_567_890", "nextBackwardToken": "b/abcdef1234567890abcdef1234567890abcdef1234_567_890"}}"#,
             events.join(",")
         );
         let result = filter_logs_events(&json).unwrap();
@@ -1924,8 +1909,7 @@ mod tests {
         // tokens alone save ~20 tokens each.
         assert!(
             savings >= 15.0,
-            "Logs filter: expected >=15% savings, got {:.1}%",
-            savings
+            "Logs filter: expected >=15% savings, got {savings:.1}%"
         );
     }
 
@@ -1994,8 +1978,7 @@ mod tests {
         // (stringified JSON). Small fixture shows ~46% but real-world is 90%+.
         assert!(
             savings >= 40.0,
-            "CFN events filter: expected >=40% savings, got {:.1}%",
-            savings
+            "CFN events filter: expected >=40% savings, got {savings:.1}%"
         );
     }
 
@@ -2024,7 +2007,7 @@ mod tests {
     fn test_filter_lambda_list_token_savings() {
         let json = r#"{
             "Functions": [
-                {"FunctionName": "fn-1", "FunctionArn": "arn:aws:lambda:us-east-1:123:function:fn-1", "Runtime": "python3.12", "Role": "arn:aws:iam::123:role/role-1", "Handler": "index.handler", "CodeSize": 5242880, "Description": "A function", "Timeout": 30, "MemorySize": 512, "LastModified": "2024-01-15T10:30:00.000+0000", "CodeSha256": "abc123def456", "Version": "$LATEST", "TracingConfig": {"Mode": "Active"}, "RevisionId": "rev-123", "State": "Active", "LastUpdateStatus": "Successful", "PackageType": "Zip", "Architectures": ["x86_64"], "EphemeralStorage": {"Size": 512}, "Environment": {"Variables": {"TABLE_NAME": "my-table", "API_KEY": "secret-api-key-12345"}}}
+                {"FunctionName": "fn-1", "FunctionArn": "arn:aws:lambda:us-east-1:123:function:fn-1", "Runtime": "python3.12", "Role": "arn:aws:iam::123:role/role-1", "Handler": "index.handler", "CodeSize": 5_242_880, "Description": "A function", "Timeout": 30, "MemorySize": 512, "LastModified": "2024-01-15T10:30:00.000+0000", "CodeSha256": "abc123def456", "Version": "$LATEST", "TracingConfig": {"Mode": "Active"}, "RevisionId": "rev-123", "State": "Active", "LastUpdateStatus": "Successful", "PackageType": "Zip", "Architectures": ["x86_64"], "EphemeralStorage": {"Size": 512}, "Environment": {"Variables": {"TABLE_NAME": "my-table", "API_KEY": "secret-api-key-12_345"}}}
             ]
         }"#;
         let result = filter_lambda_list(json).unwrap();
@@ -2033,8 +2016,7 @@ mod tests {
         let savings = 100.0 - (output_tokens as f64 / input_tokens as f64 * 100.0);
         assert!(
             savings >= 60.0,
-            "Lambda list filter: expected >=60% savings, got {:.1}%",
-            savings
+            "Lambda list filter: expected >=60% savings, got {savings:.1}%"
         );
     }
 
@@ -2125,7 +2107,7 @@ mod tests {
     fn test_filter_iam_roles_token_savings() {
         let json = r#"{
             "Roles": [
-                {"RoleName": "role-1", "RoleId": "AROA1234567890", "Arn": "arn:aws:iam::123:role/role-1", "Path": "/", "CreateDate": "2024-01-15T10:30:00Z", "MaxSessionDuration": 3600, "Description": "Test role", "AssumeRolePolicyDocument": "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Principal\":{\"Service\":\"lambda.amazonaws.com\"},\"Action\":\"sts:AssumeRole\"}]}", "Tags": [{"Key": "Team", "Value": "backend"}]}
+                {"RoleName": "role-1", "RoleId": "AROA1234_567_890", "Arn": "arn:aws:iam::123:role/role-1", "Path": "/", "CreateDate": "2024-01-15T10:30:00Z", "MaxSessionDuration": 3600, "Description": "Test role", "AssumeRolePolicyDocument": "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Principal\":{\"Service\":\"lambda.amazonaws.com\"},\"Action\":\"sts:AssumeRole\"}]}", "Tags": [{"Key": "Team", "Value": "backend"}]}
             ]
         }"#;
         let result = filter_iam_roles(json).unwrap();
@@ -2134,8 +2116,7 @@ mod tests {
         let savings = 100.0 - (output_tokens as f64 / input_tokens as f64 * 100.0);
         assert!(
             savings >= 60.0,
-            "IAM roles filter: expected >=60% savings, got {:.1}%",
-            savings
+            "IAM roles filter: expected >=60% savings, got {savings:.1}%"
         );
     }
 
@@ -2192,8 +2173,7 @@ mod tests {
         let savings = 100.0 - (output_tokens as f64 / input_tokens as f64 * 100.0);
         assert!(
             savings >= 30.0,
-            "DynamoDB filter: expected >=30% savings, got {:.1}%",
-            savings
+            "DynamoDB filter: expected >=30% savings, got {savings:.1}%"
         );
     }
 
@@ -2294,7 +2274,7 @@ mod tests {
     fn test_filter_security_groups_token_savings() {
         let json = r#"{
             "SecurityGroups": [{
-                "GroupName": "web-sg", "GroupId": "sg-001", "Description": "Web server security group", "VpcId": "vpc-001", "OwnerId": "123456789012",
+                "GroupName": "web-sg", "GroupId": "sg-001", "Description": "Web server security group", "VpcId": "vpc-001", "OwnerId": "123_456_789_012",
                 "IpPermissions": [
                     {"IpProtocol": "tcp", "FromPort": 443, "ToPort": 443, "IpRanges": [{"CidrIp": "0.0.0.0/0", "Description": "HTTPS from anywhere"}], "Ipv6Ranges": [{"CidrIpv6": "::/0", "Description": "HTTPS IPv6"}], "PrefixListIds": [], "UserIdGroupPairs": []},
                     {"IpProtocol": "tcp", "FromPort": 80, "ToPort": 80, "IpRanges": [{"CidrIp": "0.0.0.0/0", "Description": "HTTP from anywhere"}], "Ipv6Ranges": [], "PrefixListIds": [], "UserIdGroupPairs": []}
@@ -2309,8 +2289,7 @@ mod tests {
         let savings = 100.0 - (output_tokens as f64 / input_tokens as f64 * 100.0);
         assert!(
             savings >= 60.0,
-            "SG filter: expected >=60% savings, got {:.1}%",
-            savings
+            "SG filter: expected >=60% savings, got {savings:.1}%"
         );
     }
 
@@ -2318,7 +2297,7 @@ mod tests {
     fn test_filter_s3_objects() {
         let json = r#"{
             "Contents": [
-                {"Key": "data/users.csv", "Size": 5242880, "LastModified": "2024-01-15T10:30:00Z", "ETag": "\"abc123\"", "StorageClass": "STANDARD"},
+                {"Key": "data/users.csv", "Size": 5_242_880, "LastModified": "2024-01-15T10:30:00Z", "ETag": "\"abc123\"", "StorageClass": "STANDARD"},
                 {"Key": "logs/app.log", "Size": 1024, "LastModified": "2024-02-20T14:00:00Z", "ETag": "\"def456\"", "StorageClass": "STANDARD"}
             ]
         }"#;
@@ -2357,7 +2336,7 @@ mod tests {
         let json = r#"{
             "Messages": [
                 {
-                    "MessageId": "12345678-abcd-efgh-ijkl-1234567890ab",
+                    "MessageId": "12_345_678-abcd-efgh-ijkl-1234567890ab",
                     "ReceiptHandle": "AQEBwJnKyrHigUMZj6rYigCgxlaS3SLy0a...VERY_LONG_RECEIPT_HANDLE_200_CHARS_OF_OPAQUE_GARBAGE_THAT_NOBODY_NEEDS",
                     "MD5OfBody": "abc123",
                     "Body": "{\"orderId\": 42, \"status\": \"pending\"}"
@@ -2365,7 +2344,7 @@ mod tests {
             ]
         }"#;
         let result = filter_sqs_messages(json).unwrap();
-        assert!(result.text.contains("12345678"));
+        assert!(result.text.contains("12_345_678"));
         assert!(result.text.contains("orderId"));
         // ReceiptHandle should NOT appear
         assert!(!result.text.contains("AQEBwJnK"));
@@ -2415,7 +2394,7 @@ mod tests {
 
     #[test]
     fn test_filter_dynamodb_get_item_no_item() {
-        let json = r#"{}"#;
+        let json = r"{}";
         assert!(filter_dynamodb_get_item(json).is_none());
     }
 
@@ -2497,7 +2476,7 @@ upload: file10.txt to s3://bucket/file10.txt
         let json = r#"{
             "Name": "my-secret",
             "SecretString": "{\"username\":\"admin\",\"password\":\"secret123\"}",
-            "ARN": "arn:aws:secretsmanager:us-east-1:123456789012:secret:my-secret-AbCdEf",
+            "ARN": "arn:aws:secretsmanager:us-east-1:123_456_789_012:secret:my-secret-AbCdEf",
             "VersionId": "version-uuid",
             "CreatedDate": "2024-01-01T00:00:00Z"
         }"#;
@@ -2594,8 +2573,8 @@ upload: file10.txt to s3://bucket/file10.txt
     fn test_snapshot_logs_events_format() {
         let json = r#"{
             "events": [
-                {"timestamp": 1705312200000, "message": "INFO: server started\n", "ingestionTime": 1705312201000},
-                {"timestamp": 1705312260000, "message": "ERROR: connection lost\n", "ingestionTime": 1705312261000}
+                {"timestamp": 1_705_312_200_000, "message": "INFO: server started\n", "ingestionTime": 1_705_312_201_000},
+                {"timestamp": 1_705_312_260_000, "message": "ERROR: connection lost\n", "ingestionTime": 1_705_312_261_000}
             ],
             "nextForwardToken": "f/token123"
         }"#;
@@ -2698,14 +2677,14 @@ upload: file10.txt to s3://bucket/file10.txt
 
     #[test]
     fn test_filter_s3_objects_empty() {
-        let json = r#"{}"#;
+        let json = r"{}";
         let result = filter_s3_objects(json).unwrap();
         assert_eq!(result.text, "");
     }
 
     #[test]
     fn test_filter_sqs_messages_empty() {
-        let json = r#"{}"#;
+        let json = r"{}";
         let result = filter_sqs_messages(json).unwrap();
         assert_eq!(result.text, "");
     }
@@ -2740,8 +2719,7 @@ upload: file10.txt to s3://bucket/file10.txt
         let mut events = Vec::new();
         for i in 0..30 {
             events.push(format!(
-                r#"{{"Timestamp": "2024-01-15T10:30:00Z", "LogicalResourceId": "Res{}", "ResourceType": "AWS::Lambda::Function", "ResourceStatus": "CREATE_FAILED", "ResourceStatusReason": "Error {}", "ResourceProperties": "{{}}"}}"#,
-                i, i
+                r#"{{"Timestamp": "2024-01-15T10:30:00Z", "LogicalResourceId": "Res{i}", "ResourceType": "AWS::Lambda::Function", "ResourceStatus": "CREATE_FAILED", "ResourceStatusReason": "Error {i}", "ResourceProperties": "{{}}"}}"#
             ));
         }
         let json = format!(r#"{{"StackEvents": [{}]}}"#, events.join(","));

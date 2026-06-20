@@ -19,7 +19,7 @@ impl FromStr for FilterLevel {
             "none" => Ok(FilterLevel::None),
             "minimal" => Ok(FilterLevel::Minimal),
             "aggressive" => Ok(FilterLevel::Aggressive),
-            _ => Err(format!("Unknown filter level: {}", s)),
+            _ => Err(format!("Unknown filter level: {s}")),
         }
     }
 }
@@ -478,10 +478,10 @@ fn main() {
         // Smart selection keeps up to max_lines/2=10 non-important lines then stops.
         // The overflow message "[N more lines]" must satisfy:
         //   kept_count + N == total_lines
-        let total_lines = 200usize;
-        let max_lines = 20usize;
+        let total_lines = 200_usize;
+        let max_lines = 20_usize;
         let content: String = (0..total_lines)
-            .map(|i| format!("plain text line number {}", i))
+            .map(|i| format!("plain text line number {i}"))
             .collect::<Vec<_>>()
             .join("\n");
 
@@ -491,7 +491,7 @@ fn main() {
         let overflow_line = output
             .lines()
             .find(|l| l.contains("more lines"))
-            .unwrap_or_else(|| panic!("No overflow message found in:\n{}", output));
+            .unwrap_or_else(|| panic!("No overflow message found in:\n{output}"));
 
         // Parse "[N more lines]"
         let reported_more: usize = overflow_line
@@ -499,7 +499,7 @@ fn main() {
             .strip_prefix('[')
             .and_then(|s| s.split_whitespace().next())
             .and_then(|n| n.parse().ok())
-            .unwrap_or_else(|| panic!("Could not parse overflow count from: {}", overflow_line));
+            .unwrap_or_else(|| panic!("Could not parse overflow count from: {overflow_line}"));
 
         let kept_count = output
             .lines()
@@ -509,10 +509,7 @@ fn main() {
         assert_eq!(
             kept_count + reported_more,
             total_lines,
-            "kept ({}) + reported_more ({}) must equal total ({})",
-            kept_count,
-            reported_more,
-            total_lines
+            "kept ({kept_count}) + reported_more ({reported_more}) must equal total ({total_lines})"
         );
     }
 

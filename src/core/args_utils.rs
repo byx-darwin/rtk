@@ -11,14 +11,14 @@ pub fn restore_double_dash(parsed_args: &[String]) -> Vec<String> {
     restore_double_dash_with_raw(parsed_args, &raw_args)
 }
 
-/// Testable version that takes raw_args explicitly.
+/// Testable version that takes `raw_args` explicitly.
 ///
 /// Precondition: all callers use `trailing_var_arg = true`, which guarantees that
 /// `parsed_args` is the exact suffix of `raw_args` minus any `--` tokens that clap
 /// stripped. This makes the user-args region length-deterministic:
 ///
-///   user_region_len   = parsed_args.len() + missing_dashes
-///   user_region_start = raw_args.len() - user_region_len
+///   `user_region_len`   = `parsed_args.len()` + `missing_dashes`
+///   `user_region_start` = `raw_args.len()` - `user_region_len`
 ///
 /// Returning `raw_args[user_region_start..]` restores all stripped `--` tokens at
 /// their original positions without any value-based matching.
@@ -46,8 +46,11 @@ mod tests {
     use super::*;
 
     fn restore_with_raw(parsed: &[&str], raw: &[&str]) -> Vec<String> {
-        let parsed: Vec<String> = parsed.iter().map(|s| s.to_string()).collect();
-        let raw: Vec<String> = raw.iter().map(|s| s.to_string()).collect();
+        let parsed: Vec<String> = parsed
+            .iter()
+            .map(std::string::ToString::to_string)
+            .collect();
+        let raw: Vec<String> = raw.iter().map(std::string::ToString::to_string).collect();
         restore_double_dash_with_raw(parsed.as_slice(), raw.as_slice())
     }
 

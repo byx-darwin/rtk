@@ -5,6 +5,8 @@ use crate::core::truncate::CAP_WARNINGS;
 use crate::core::utils::package_manager_exec;
 use anyhow::Result;
 
+use std::fmt::Write;
+
 pub fn run(args: &[String], verbose: u8) -> Result<i32> {
     let mut cmd = package_manager_exec("prettier");
 
@@ -90,36 +92,28 @@ pub fn filter_prettier_output(output: &str) -> String {
         if files_to_format.is_empty() {
             result.push_str("Prettier: All files formatted correctly\n");
         } else {
-            result.push_str(&format!(
-                "Prettier: {} files need formatting\n",
-                files_to_format.len()
-            ));
+            let _ = writeln!(result, "Prettier: {} files need formatting",
+files_to_format.len());
 
             const MAX_PRETTIER_FILES: usize = CAP_WARNINGS;
             for (i, file) in files_to_format.iter().take(MAX_PRETTIER_FILES).enumerate() {
-                result.push_str(&format!("{}. {}\n", i + 1, file));
+                let _ = writeln!(result, "{}. {}", i + 1, file);
             }
 
             if files_to_format.len() > MAX_PRETTIER_FILES {
-                result.push_str(&format!(
-                    "\n... +{} more files\n",
-                    files_to_format.len() - MAX_PRETTIER_FILES
-                ));
+                let _ = write!(result, "\n... +{} more files\n",
+files_to_format.len() - MAX_PRETTIER_FILES);
             }
 
             if files_checked > 0 {
-                result.push_str(&format!(
-                    "\n{} files already formatted\n",
-                    files_checked - files_to_format.len()
-                ));
+                let _ = write!(result, "\n{} files already formatted\n",
+files_checked - files_to_format.len());
             }
         }
     } else {
         // Write mode: show what was formatted
-        result.push_str(&format!(
-            "Prettier: {} files formatted\n",
-            files_to_format.len()
-        ));
+        let _ = writeln!(result, "Prettier: {} files formatted",
+files_to_format.len());
     }
 
     result.trim().to_string()
@@ -131,10 +125,10 @@ mod tests {
 
     #[test]
     fn test_filter_all_formatted() {
-        let output = r#"
+        let output = r"
 Checking formatting...
 All matched files use Prettier code style!
-        "#;
+        ";
         let result = filter_prettier_output(output);
         assert!(result.contains("Prettier"));
         assert!(result.contains("All files formatted correctly"));
@@ -142,13 +136,13 @@ All matched files use Prettier code style!
 
     #[test]
     fn test_filter_files_need_formatting() {
-        let output = r#"
+        let output = r"
 Checking formatting...
 src/components/ui/button.tsx
 src/lib/auth/session.ts
 src/pages/dashboard.tsx
 Code style issues found in the above file(s). Forgot to run Prettier?
-        "#;
+        ";
         let result = filter_prettier_output(output);
         assert!(result.contains("3 files need formatting"));
         assert!(result.contains("button.tsx"));
@@ -159,7 +153,7 @@ Code style issues found in the above file(s). Forgot to run Prettier?
     fn test_filter_many_files() {
         let mut output = String::from("Checking formatting...\n");
         for i in 0..15 {
-            output.push_str(&format!("src/file{}.ts\n", i));
+            let _ = writeln!(output, "src/file{i}.ts");
         }
         let result = filter_prettier_output(&output);
         assert!(result.contains("15 files need formatting"));

@@ -8,6 +8,9 @@ use anyhow::{Context, Result};
 use regex::Regex;
 use std::collections::HashMap;
 
+use std::fmt::Write;
+
+
 /// Short single-char flags that consume one following token (or inline remainder)
 /// as their value. `-e` is handled separately — its value goes to `patterns`.
 /// Includes all rg short flags that take a value argument except `-e` and `-r`
@@ -194,7 +197,7 @@ fn extract_pattern_path<T: AsRef<str>>(args: &[T]) -> (Vec<String>, Vec<String>,
             Some(rest) if !rest.is_empty() => match parse_cluster(rest) {
                 ClusterResult::Boolean(prefix) => {
                     if let Some(s) = prefix {
-                        flags.push(format!("-{}", s));
+                        flags.push(format!("-{s}"));
                     }
                     i += 1;
                 }
@@ -204,7 +207,7 @@ fn extract_pattern_path<T: AsRef<str>>(args: &[T]) -> (Vec<String>, Vec<String>,
                     inline,
                 } => {
                     if let Some(s) = prefix {
-                        flags.push(format!("-{}", s));
+                        flags.push(format!("-{s}"));
                     }
                     if flag == 'e' {
                         if !inline.is_empty() {
@@ -218,7 +221,7 @@ fn extract_pattern_path<T: AsRef<str>>(args: &[T]) -> (Vec<String>, Vec<String>,
                             i += 1;
                         }
                     } else {
-                        flags.push(format!("-{}", flag));
+                        flags.push(format!("-{flag}"));
                         if !inline.is_empty() {
                             flags.push(inline);
                             i += 1;
@@ -240,12 +243,12 @@ fn extract_pattern_path<T: AsRef<str>>(args: &[T]) -> (Vec<String>, Vec<String>,
 
     // If -e/--regexp was used: all positionals are paths.
     // Otherwise: first positional is the pattern, rest are paths.
-    let (patterns, paths) = if !e_patterns.is_empty() {
-        (e_patterns, positionals)
-    } else {
+    let (patterns, paths) = if e_patterns.is_empty() {
         let paths = positionals.iter().skip(1).cloned().collect();
         let patterns = positionals.into_iter().take(1).collect();
         (patterns, paths)
+    } else {
+        (e_patterns, positionals)
     };
 
     (patterns, paths, flags)
@@ -309,7 +312,7 @@ pub fn run(
     let path_display = paths.join(" ");
 
     if verbose > 0 {
-        eprintln!("grep: '{}' in {}", pattern_display, path_display);
+        eprintln!("grep: '{pattern_display}' in {path_display}");
     }
 
     let mut rg_cmd = resolved_command("rg");
@@ -365,7 +368,7 @@ pub fn run(
         }
 
         let args_display = if extra_args.is_empty() {
-            format!("'{}' {}", pattern_display, path_display)
+            format!("'{pattern_display}' {path_display}")
         } else {
             format!(
                 "{} '{}' {}",
@@ -376,8 +379,8 @@ pub fn run(
         };
 
         timer.track_passthrough(
-            &format!("grep {}", args_display),
-            &format!("rtk grep {} (passthrough)", args_display),
+            &format!("grep {args_display}"),
+            &format!("rtk grep {args_display} (passthrough)"),
         );
         return Ok(result.exit_code);
     }
@@ -390,10 +393,10 @@ pub fn run(
         if exit_code == 2 && !result.stderr.trim().is_empty() {
             eprintln!("{}", result.stderr.trim());
         }
-        let msg = format!("0 matches for '{}'", pattern_display);
-        println!("{}", msg);
+        let msg = format!("0 matches for '{pattern_display}'");
+        println!("{msg}");
         timer.track(
-            &format!("grep -rn '{}' {}", pattern_display, path_display),
+            &format!("grep -rn '{pattern_display}' {path_display}"),
             "rtk grep",
             &raw_output,
             &msg,
@@ -421,14 +424,12 @@ pub fn run(
     }
 
     // Derive total from parsed results so the header matches what we show.
-    let total_matches: usize = by_file.values().map(|v| v.len()).sum();
+    let total_matches: usize = by_file.values().map(std::vec::Vec::len).sum();
 
     let mut rtk_output = String::new();
-    rtk_output.push_str(&format!(
-        "{} matches in {} files:\n\n",
+    let _ = write!(rtk_output, "{} matches in {} files:\n\n",
         total_matches,
-        by_file.len()
-    ));
+        by_file.len());
 
     let mut shown = 0;
     let mut files: Vec<_> = by_file.iter().collect();
@@ -445,18 +446,18 @@ pub fn run(
             if shown >= max_results {
                 break;
             }
-            rtk_output.push_str(&format!("{}:{}:{}\n", file_display, line_num, content));
+            let _ = writeln!(rtk_output, "{file_display}:{line_num}:{content}");
             shown += 1;
         }
     }
 
     if total_matches > shown {
-        rtk_output.push_str(&format!("[+{} more]\n", total_matches - shown));
+        let _ = writeln!(rtk_output, "[+{} more]", total_matches - shown);
     }
 
-    print!("{}", rtk_output);
+    print!("{rtk_output}");
     timer.track(
-        &format!("grep -rn '{}' {}", pattern_display, path_display),
+        &format!("grep -rn '{pattern_display}' {path_display}"),
         "rtk grep",
         &raw_output,
         &rtk_output,
@@ -542,15 +543,15 @@ fn clean_line(line: &str, max_len: usize, context_re: Option<&Regex>, pattern: &
 
             let slice: String = chars[start..end].iter().collect();
             if start > 0 && end < char_len {
-                format!("...{}...", slice)
+                format!("...{slice}...")
             } else if start > 0 {
-                format!("...{}", slice)
+                format!("...{slice}")
             } else {
-                format!("{}...", slice)
+                format!("{slice}...")
             }
         } else {
             let t: String = trimmed.chars().take(max_len - 3).collect();
-            format!("{}...", t)
+            format!("{t}...")
         }
     }
 }
@@ -620,7 +621,7 @@ mod tests {
 
     fn vt(prefix: Option<&str>, flag: char, inline: &str) -> ClusterResult {
         ClusterResult::ValueTaking {
-            prefix: prefix.map(|s| s.to_string()),
+            prefix: prefix.map(std::string::ToString::to_string),
             flag,
             inline: inline.to_string(),
         }

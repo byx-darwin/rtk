@@ -66,7 +66,7 @@ fn parse_trx_time_bounds(content: &str) -> Option<(DateTime<FixedOffset>, DateTi
 
     loop {
         match reader.read_event_into(&mut buf) {
-            Ok(Event::Start(e)) | Ok(Event::Empty(e)) => {
+            Ok(Event::Start(e) | Event::Empty(e)) => {
                 if local_name(e.name().as_ref()) != b"Times" {
                     buf.clear();
                     continue;
@@ -187,7 +187,7 @@ fn find_recent_trx_in_dir(dir: &Path) -> Option<PathBuf> {
 
     std::fs::read_dir(dir)
         .ok()?
-        .filter_map(|entry| entry.ok())
+        .filter_map(std::result::Result::ok)
         .filter_map(|entry| {
             let path = entry.path();
             let is_trx = path
@@ -391,7 +391,7 @@ mod tests {
     fn test_parse_trx_content_extracts_passed_counts() {
         let trx = r#"<?xml version="1.0" encoding="utf-8"?>
 <TestRun xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010">
-  <Times creation="2026-02-21T12:57:28.3323710+01:00" queuing="2026-02-21T12:57:28.3323710+01:00" start="2026-02-21T12:57:27.7149650+01:00" finish="2026-02-21T12:57:30.2214710+01:00" />
+  <Times creation="2026-02-21T12:57:28.3_323_710+01:00" queuing="2026-02-21T12:57:28.3_323_710+01:00" start="2026-02-21T12:57:27.7_149_650+01:00" finish="2026-02-21T12:57:30.2_214_710+01:00" />
   <ResultSummary outcome="Completed">
     <Counters total="42" executed="42" passed="40" failed="2" error="0" timeout="0" aborted="0" inconclusive="0" />
   </ResultSummary>
@@ -524,7 +524,7 @@ mod tests {
 
         let trx_one = r#"<?xml version="1.0" encoding="utf-8"?>
 <TestRun>
-  <Times start="2026-02-21T12:57:27.0000000+01:00" finish="2026-02-21T12:57:30.0000000+01:00" />
+  <Times start="2026-02-21T12:57:27.0+01:00" finish="2026-02-21T12:57:30.0+01:00" />
   <ResultSummary outcome="Completed">
     <Counters total="10" executed="10" passed="9" failed="1" />
   </ResultSummary>
@@ -532,7 +532,7 @@ mod tests {
 
         let trx_two = r#"<?xml version="1.0" encoding="utf-8"?>
 <TestRun>
-  <Times start="2026-02-21T12:57:28.0000000+01:00" finish="2026-02-21T12:57:29.0000000+01:00" />
+  <Times start="2026-02-21T12:57:28.0+01:00" finish="2026-02-21T12:57:29.0+01:00" />
   <ResultSummary outcome="Completed">
     <Counters total="20" executed="20" passed="20" failed="0" />
   </ResultSummary>

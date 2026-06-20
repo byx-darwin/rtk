@@ -7,6 +7,9 @@ use regex::Regex;
 use std::fs;
 use std::path::Path;
 
+use std::fmt::Write;
+
+
 const MAX_DEPS: usize = CAP_WARNINGS;
 // dev deps are secondary to prod — show fewer.
 const MAX_DEV_DEPS: usize = reduced(CAP_WARNINGS, 5);
@@ -70,10 +73,10 @@ pub fn run(path: &Path, verbose: u8) -> Result<()> {
     }
 
     if !found {
-        rtk.push_str(&format!("No dependency files found in {}", dir.display()));
+        let _ = write!(rtk, "No dependency files found in {}", dir.display());
     }
 
-    print!("{}", rtk);
+    print!("{rtk}");
     timer.track("cat */deps", "rtk deps", &raw, &rtk);
     Ok(())
 }
@@ -95,13 +98,12 @@ fn summarize_cargo_str(path: &Path) -> Result<String> {
                 .map(|m| m.as_str().to_string())
                 .unwrap_or_default();
         } else if let Some(caps) = dep_re.captures(line) {
-            let name = caps.get(1).map(|m| m.as_str()).unwrap_or("");
+            let name = caps.get(1).map_or("", |m| m.as_str());
             let version = caps
                 .get(2)
                 .or(caps.get(3))
-                .map(|m| m.as_str())
-                .unwrap_or("*");
-            let dep = format!("{} ({})", name, version);
+                .map_or("*", |m| m.as_str());
+            let dep = format!("{name} ({version})");
             match current_section.as_str() {
                 "dependencies" => deps.push(dep),
                 "dev-dependencies" => dev_deps.push(dep),
@@ -111,21 +113,21 @@ fn summarize_cargo_str(path: &Path) -> Result<String> {
     }
 
     if !deps.is_empty() {
-        out.push_str(&format!("  Dependencies ({}):\n", deps.len()));
+        let _ = writeln!(out, "  Dependencies ({}):", deps.len());
         for d in deps.iter().take(MAX_DEPS) {
-            out.push_str(&format!("    {}\n", d));
+            let _ = writeln!(out, "    {d}");
         }
         if deps.len() > MAX_DEPS {
-            out.push_str(&format!("    ... +{} more\n", deps.len() - MAX_DEPS));
+            let _ = writeln!(out, "    ... +{} more", deps.len() - MAX_DEPS);
         }
     }
     if !dev_deps.is_empty() {
-        out.push_str(&format!("  Dev ({}):\n", dev_deps.len()));
+        let _ = writeln!(out, "  Dev ({}):", dev_deps.len());
         for d in dev_deps.iter().take(MAX_DEV_DEPS) {
-            out.push_str(&format!("    {}\n", d));
+            let _ = writeln!(out, "    {d}");
         }
         if dev_deps.len() > MAX_DEV_DEPS {
-            out.push_str(&format!("    ... +{} more\n", dev_deps.len() - MAX_DEV_DEPS));
+            let _ = writeln!(out, "    ... +{} more", dev_deps.len() - MAX_DEV_DEPS);
         }
     }
     Ok(out)
@@ -138,30 +140,28 @@ fn summarize_package_json_str(path: &Path) -> Result<String> {
 
     if let Some(name) = json.get("name").and_then(|v| v.as_str()) {
         let version = json.get("version").and_then(|v| v.as_str()).unwrap_or("?");
-        out.push_str(&format!("  {} @ {}\n", name, version));
+        let _ = writeln!(out, "  {name} @ {version}");
     }
     if let Some(deps) = json.get("dependencies").and_then(|v| v.as_object()) {
-        out.push_str(&format!("  Dependencies ({}):\n", deps.len()));
+        let _ = writeln!(out, "  Dependencies ({}):", deps.len());
         for (i, (name, version)) in deps.iter().enumerate() {
             if i >= MAX_DEPS {
-                out.push_str(&format!("    ... +{} more\n", deps.len() - MAX_DEPS));
+                let _ = writeln!(out, "    ... +{} more", deps.len() - MAX_DEPS);
                 break;
             }
-            out.push_str(&format!(
-                "    {} ({})\n",
+            let _ = writeln!(out, "    {} ({})",
                 name,
-                version.as_str().unwrap_or("*")
-            ));
+                version.as_str().unwrap_or("*"));
         }
     }
     if let Some(dev_deps) = json.get("devDependencies").and_then(|v| v.as_object()) {
-        out.push_str(&format!("  Dev Dependencies ({}):\n", dev_deps.len()));
+        let _ = writeln!(out, "  Dev Dependencies ({}):", dev_deps.len());
         for (i, (name, _)) in dev_deps.iter().enumerate() {
             if i >= MAX_DEV_DEPS {
-                out.push_str(&format!("    ... +{} more\n", dev_deps.len() - MAX_DEV_DEPS));
+                let _ = writeln!(out, "    ... +{} more", dev_deps.len() - MAX_DEV_DEPS);
                 break;
             }
-            out.push_str(&format!("    {}\n", name));
+            let _ = writeln!(out, "    {name}");
         }
     }
     Ok(out)
@@ -179,18 +179,18 @@ fn summarize_requirements_str(path: &Path) -> Result<String> {
             continue;
         }
         if let Some(caps) = dep_re.captures(line) {
-            let name = caps.get(1).map(|m| m.as_str()).unwrap_or("");
-            let version = caps.get(2).map(|m| m.as_str()).unwrap_or("");
-            deps.push(format!("{}{}", name, version));
+            let name = caps.get(1).map_or("", |m| m.as_str());
+            let version = caps.get(2).map_or("", |m| m.as_str());
+            deps.push(format!("{name}{version}"));
         }
     }
 
-    out.push_str(&format!("  Packages ({}):\n", deps.len()));
+    let _ = writeln!(out, "  Packages ({}):", deps.len());
     for d in deps.iter().take(MAX_DEPS) {
-        out.push_str(&format!("    {}\n", d));
+        let _ = writeln!(out, "    {d}");
     }
     if deps.len() > MAX_DEPS {
-        out.push_str(&format!("    ... +{} more\n", deps.len() - MAX_DEPS));
+        let _ = writeln!(out, "    ... +{} more", deps.len() - MAX_DEPS);
     }
     Ok(out)
 }
@@ -202,7 +202,7 @@ fn summarize_pyproject_str(path: &Path) -> Result<String> {
     let mut out = String::new();
 
     for line in content.lines() {
-        if line.contains("dependencies") && line.contains("[") {
+        if line.contains("dependencies") && line.contains('[') {
             in_deps = true;
             continue;
         }
@@ -220,12 +220,12 @@ fn summarize_pyproject_str(path: &Path) -> Result<String> {
     }
 
     if !deps.is_empty() {
-        out.push_str(&format!("  Dependencies ({}):\n", deps.len()));
+        let _ = writeln!(out, "  Dependencies ({}):", deps.len());
         for d in deps.iter().take(MAX_DEPS) {
-            out.push_str(&format!("    {}\n", d));
+            let _ = writeln!(out, "    {d}");
         }
         if deps.len() > MAX_DEPS {
-            out.push_str(&format!("    ... +{} more\n", deps.len() - MAX_DEPS));
+            let _ = writeln!(out, "    ... +{} more", deps.len() - MAX_DEPS);
         }
     }
     Ok(out)
@@ -254,21 +254,21 @@ fn summarize_gomod_str(path: &Path) -> Result<String> {
             if parts.len() >= 2 {
                 deps.push(format!("{} {}", parts[0], parts[1]));
             }
-        } else if line.starts_with("require ") && !line.contains("(") {
+        } else if line.starts_with("require ") && !line.contains('(') {
             deps.push(line.trim_start_matches("require ").to_string());
         }
     }
 
     if !module_name.is_empty() {
-        out.push_str(&format!("  {} (go {})\n", module_name, go_version));
+        let _ = writeln!(out, "  {module_name} (go {go_version})");
     }
     if !deps.is_empty() {
-        out.push_str(&format!("  Dependencies ({}):\n", deps.len()));
+        let _ = writeln!(out, "  Dependencies ({}):", deps.len());
         for d in deps.iter().take(MAX_DEPS) {
-            out.push_str(&format!("    {}\n", d));
+            let _ = writeln!(out, "    {d}");
         }
         if deps.len() > MAX_DEPS {
-            out.push_str(&format!("    ... +{} more\n", deps.len() - MAX_DEPS));
+            let _ = writeln!(out, "    ... +{} more", deps.len() - MAX_DEPS);
         }
     }
     Ok(out)

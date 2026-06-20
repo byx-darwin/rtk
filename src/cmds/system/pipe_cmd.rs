@@ -4,6 +4,9 @@ use std::io::Read;
 use crate::core::stream::RAW_CAP;
 use crate::core::truncate::{CAP_LIST, CAP_WARNINGS};
 
+use std::fmt::Write;
+
+
 const MAX_PIPE_MATCHES: usize = CAP_WARNINGS;
 const MAX_PIPE_FILES: usize = CAP_WARNINGS;
 const MAX_PIPE_DIRS: usize = CAP_LIST;
@@ -82,12 +85,12 @@ fn grep_wrapper(input: &str) -> String {
     files.sort_by_key(|(f, _)| *f);
 
     for (file, matches) in files {
-        out.push_str(&format!("[file] {} ({}):\n", file, matches.len()));
+        let _ = writeln!(out, "[file] {} ({}):", file, matches.len());
         for (line_num, content) in matches.iter().take(MAX_PIPE_MATCHES) {
-            out.push_str(&format!("  {:>4}: {}\n", line_num, content.trim()));
+            let _ = writeln!(out, "  {:>4}: {}", line_num, content.trim());
         }
         if matches.len() > MAX_PIPE_MATCHES {
-            out.push_str(&format!("  +{}\n", matches.len() - MAX_PIPE_MATCHES));
+            let _ = writeln!(out, "  +{}", matches.len() - MAX_PIPE_MATCHES);
         }
         out.push('\n');
     }
@@ -123,17 +126,17 @@ fn find_wrapper(input: &str) -> String {
     dirs.sort_by_key(|(d, _)| *d);
 
     for (dir, files) in dirs.iter().take(MAX_PIPE_DIRS) {
-        out.push_str(&format!("{}/  ({})\n", dir, files.len()));
+        let _ = writeln!(out, "{}/  ({})", dir, files.len());
         for f in files.iter().take(MAX_PIPE_FILES) {
-            out.push_str(&format!("  {}\n", f));
+            let _ = writeln!(out, "  {f}");
         }
         if files.len() > MAX_PIPE_FILES {
-            out.push_str(&format!("  +{}\n", files.len() - MAX_PIPE_FILES));
+            let _ = writeln!(out, "  +{}", files.len() - MAX_PIPE_FILES);
         }
     }
 
     if dirs.len() > MAX_PIPE_DIRS {
-        out.push_str(&format!("\n+{} more dirs\n", dirs.len() - MAX_PIPE_DIRS));
+        let _ = writeln!(out, "\n+{} more dirs", dirs.len() - MAX_PIPE_DIRS);
     }
 
     out
@@ -212,7 +215,7 @@ fn apply_filter(filter_fn: fn(&str) -> String, input: &str) -> String {
 pub fn run(filter_name: Option<&str>, passthrough: bool) -> Result<()> {
     if passthrough {
         std::io::copy(&mut std::io::stdin(), &mut std::io::stdout())
-            .map_err(|e| anyhow::anyhow!("Failed to relay stdin: {}", e))?;
+            .map_err(|e| anyhow::anyhow!("Failed to relay stdin: {e}"))?;
         return Ok(());
     }
 
@@ -220,25 +223,24 @@ pub fn run(filter_name: Option<&str>, passthrough: bool) -> Result<()> {
     std::io::stdin()
         .take((RAW_CAP + 1) as u64)
         .read_to_string(&mut buf)
-        .map_err(|e| anyhow::anyhow!("Failed to read stdin: {}", e))?;
+        .map_err(|e| anyhow::anyhow!("Failed to read stdin: {e}"))?;
     if buf.len() > RAW_CAP {
-        anyhow::bail!("stdin exceeds {} byte limit", RAW_CAP);
+        anyhow::bail!("stdin exceeds {RAW_CAP} byte limit");
     }
 
     let filter_fn = match filter_name {
         Some(name) => resolve_filter(name).ok_or_else(|| {
             anyhow::anyhow!(
-                "Unknown filter '{}'. Available: cargo-test, pytest, go-test, go-build, \
+                "Unknown filter '{name}'. Available: cargo-test, pytest, go-test, go-build, \
                  tsc, vitest, grep, rg, find, fd, git-log, git-diff, git-status, \
-                 log, mypy, ruff-check, ruff-format, prettier",
-                name
+                 log, mypy, ruff-check, ruff-format, prettier"
             )
         })?,
         None => auto_detect_filter(&buf),
     };
 
     let output = apply_filter(filter_fn, &buf);
-    print!("{}", output);
+    print!("{output}");
     Ok(())
 }
 
@@ -250,7 +252,7 @@ mod tests {
     fn test_resolve_filter_cargo_test() {
         let f = resolve_filter("cargo-test").expect("cargo-test filter must exist");
         let out = f("test result: ok. 5 passed; 0 failed");
-        assert!(out.contains("passed") || out.contains("PASS"), "out={}", out);
+        assert!(out.contains("passed") || out.contains("PASS"), "out={out}");
     }
 
     #[test]
@@ -265,8 +267,7 @@ mod tests {
         let out = f(input);
         assert!(
             out.contains("main.rs") || out.contains("matches"),
-            "out={}",
-            out
+            "out={out}"
         );
     }
 
@@ -387,7 +388,7 @@ mod tests {
         let f = resolve_filter("find").expect("find filter must exist");
         let input = "./src/main.rs\n./src/lib.rs\n./tests/foo.rs\n";
         let out = f(input);
-        assert!(out.contains("3 files"), "out={}", out);
+        assert!(out.contains("3 files"), "out={out}");
     }
 
     #[test]
@@ -400,7 +401,7 @@ mod tests {
         let input = "./src/main.rs\n./src/lib.rs\n./src/cmd/mod.rs\n./tests/foo.rs\n";
         let f = auto_detect_filter(input);
         let out = f(input);
-        assert!(out.contains("4 files"), "out={}", out);
+        assert!(out.contains("4 files"), "out={out}");
     }
 
     #[test]
@@ -408,7 +409,7 @@ mod tests {
         let input = "/home/user/src/main.rs\n/home/user/src/lib.rs\n/home/user/tests/foo.rs\n";
         let f = auto_detect_filter(input);
         let out = f(input);
-        assert!(out.contains("3 files"), "out={}", out);
+        assert!(out.contains("3 files"), "out={out}");
     }
 
     #[test]
@@ -426,8 +427,7 @@ mod tests {
         let out = f(input);
         assert!(
             !out.contains("files"),
-            "should not trigger find filter: out={}",
-            out
+            "should not trigger find filter: out={out}"
         );
     }
 
@@ -501,10 +501,8 @@ mod tests {
         let mut input = String::new();
         for file_idx in 1..=10 {
             for line in 1..=20 {
-                input.push_str(&format!(
-                    "src/cmds/module{}/handler.rs:{}:    let result = process_request(ctx, &payload).await?;\n",
-                    file_idx, line * 10
-                ));
+                let _ = writeln!(input, "src/cmds/module{}/handler.rs:{}:    let result = process_request(ctx, &payload).await?;",
+                    file_idx, line * 10);
             }
         }
         let output = grep_wrapper(&input);
@@ -522,10 +520,7 @@ mod tests {
         let mut input = String::new();
         for dir in 1..=30 {
             for file in 1..=17 {
-                input.push_str(&format!(
-                    "./src/components/feature{}/sub_{}/component_{}.tsx\n",
-                    dir, dir, file
-                ));
+                let _ = writeln!(input, "./src/components/feature{dir}/sub_{dir}/component_{file}.tsx");
             }
         }
         let output = find_wrapper(&input);

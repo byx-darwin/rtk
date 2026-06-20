@@ -1,6 +1,8 @@
 /// Token-efficient formatting trait for canonical types
-use super::types::*;
+use super::types::{DependencyState, TestResult};
 use crate::core::truncate::CAP_INVENTORY;
+
+use std::fmt::Write;
 
 const MAX_DEPS_LISTING: usize = CAP_INVENTORY;
 
@@ -52,7 +54,7 @@ impl TokenFormatter for TestResult {
         // (test.skip / it.skip / xfail) accumulate invisibly.
         let mut summary = format!("PASS ({}) FAIL ({})", self.passed, self.failed);
         if self.skipped > 0 {
-            summary.push_str(&format!(" skipped ({})", self.skipped));
+            let _ = write!(summary, " skipped ({})", self.skipped);
         }
         let mut lines = vec![summary];
 
@@ -61,7 +63,7 @@ impl TokenFormatter for TestResult {
             for (idx, failure) in self.failures.iter().enumerate().take(5) {
                 lines.push(format!("{}. {}", idx + 1, failure.test_name));
                 for line in failure.error_message.lines() {
-                    lines.push(format!("   {}", line));
+                    lines.push(format!("   {line}"));
                 }
             }
 
@@ -71,7 +73,7 @@ impl TokenFormatter for TestResult {
         }
 
         if let Some(duration) = self.duration_ms {
-            lines.push(format!("\nTime: {}ms", duration));
+            lines.push(format!("\nTime: {duration}ms"));
         }
 
         lines.join("\n")
@@ -96,13 +98,13 @@ impl TokenFormatter for TestResult {
                 if let Some(stack) = &failure.stack_trace {
                     let stack_preview: String =
                         stack.lines().take(3).collect::<Vec<_>>().join("\n   ");
-                    lines.push(format!("   {}", stack_preview));
+                    lines.push(format!("   {stack_preview}"));
                 }
             }
         }
 
         if let Some(duration) = self.duration_ms {
-            lines.push(format!("\nDuration: {}ms", duration));
+            lines.push(format!("\nDuration: {duration}ms"));
         }
 
         lines.join("\n")
@@ -189,7 +191,7 @@ impl TokenFormatter for DependencyState {
                         ));
                         if let Some(wanted) = &dep.wanted_version {
                             if wanted != latest {
-                                lines.push(format!("    (wanted: {})", wanted));
+                                lines.push(format!("    (wanted: {wanted})"));
                             }
                         }
                     }
@@ -208,7 +210,7 @@ impl TokenFormatter for DependencyState {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::parser::types::{TestFailure, TestResult};
+    use crate::parser::types::{Dependency, TestFailure, TestResult};
 
     fn make_failure(name: &str, error: &str) -> TestFailure {
         TestFailure {
@@ -290,7 +292,7 @@ mod tests {
         let output = result.format_compact();
         let first_line = output.lines().next().unwrap_or("");
         assert!(
-            first_line.contains("28") && first_line.contains("1"),
+            first_line.contains("28") && first_line.contains('1'),
             "First line must show pass/fail counts, got: {first_line}"
         );
     }

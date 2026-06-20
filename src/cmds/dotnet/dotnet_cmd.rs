@@ -16,6 +16,8 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use std::fmt::Write;
+
 const DOTNET_CLI_UI_LANGUAGE: &str = "DOTNET_CLI_UI_LANGUAGE";
 const DOTNET_CLI_UI_LANGUAGE_VALUE: &str = "en-US";
 static TEMP_PATH_COUNTER: AtomicU64 = AtomicU64::new(0);
@@ -54,7 +56,7 @@ pub fn run_format(args: &[String], verbose: u8) -> Result<i32> {
     let check_mode = !has_write_mode_override(args);
     let filtered =
         format_report_summary_or_raw(report_path.as_deref(), check_mode, &raw, command_started_at);
-    println!("{}", filtered);
+    println!("{filtered}");
 
     timer.track(
         &format!("dotnet format {}", args.join(" ")),
@@ -88,11 +90,11 @@ pub fn run_passthrough(args: &[OsString], verbose: u8) -> Result<i32> {
     }
 
     if verbose > 0 {
-        eprintln!("Running: dotnet {} ...", subcommand);
+        eprintln!("Running: dotnet {subcommand} ...");
     }
 
     let result =
-        exec_capture(&mut cmd).with_context(|| format!("Failed to run dotnet {}", subcommand))?;
+        exec_capture(&mut cmd).with_context(|| format!("Failed to run dotnet {subcommand}"))?;
 
     let raw = format!("{}\n{}", result.stdout, result.stderr);
 
@@ -100,8 +102,8 @@ pub fn run_passthrough(args: &[OsString], verbose: u8) -> Result<i32> {
     eprint!("{}", result.stderr);
 
     timer.track(
-        &format!("dotnet {}", subcommand),
-        &format!("rtk dotnet {}", subcommand),
+        &format!("dotnet {subcommand}"),
+        &format!("rtk dotnet {subcommand}"),
         &raw,
         &raw,
     );
@@ -133,7 +135,7 @@ fn run_dotnet_with_binlog(subcommand: &str, args: &[String], verbose: u8) -> Res
 
     let command_started_at = SystemTime::now();
     let result =
-        exec_capture(&mut cmd).with_context(|| format!("Failed to run dotnet {}", subcommand))?;
+        exec_capture(&mut cmd).with_context(|| format!("Failed to run dotnet {subcommand}"))?;
 
     let raw = format!("{}\n{}", result.stdout, result.stderr);
     let command_success = result.success();
@@ -212,9 +214,9 @@ fn run_dotnet_with_binlog(subcommand: &str, args: &[String], verbose: u8) -> Res
         let stdout_trimmed = result.stdout.trim();
         let stderr_trimmed = result.stderr.trim();
         if !stdout_trimmed.is_empty() {
-            format!("{}\n\n{}", stdout_trimmed, filtered)
+            format!("{stdout_trimmed}\n\n{filtered}")
         } else if !stderr_trimmed.is_empty() {
-            format!("{}\n\n{}", stderr_trimmed, filtered)
+            format!("{stderr_trimmed}\n\n{filtered}")
         } else {
             filtered
         }
@@ -222,7 +224,7 @@ fn run_dotnet_with_binlog(subcommand: &str, args: &[String], verbose: u8) -> Res
         filtered
     };
 
-    println!("{}", output_to_print);
+    println!("{output_to_print}");
 
     timer.track(
         &format!("dotnet {} {}", subcommand, args.join(" ")),
@@ -266,7 +268,7 @@ fn unique_temp_suffix() -> String {
     let seq = TEMP_PATH_COUNTER.fetch_add(1, Ordering::Relaxed);
 
     // Keep suffix compact to avoid long temp paths while preserving practical uniqueness.
-    format!("{:x}{:x}{:x}", ts, pid, seq)
+    format!("{ts:x}{pid:x}{seq:x}")
 }
 
 fn resolve_trx_results_dir(subcommand: &str, args: &[String]) -> (Option<PathBuf>, bool) {
@@ -367,7 +369,7 @@ fn format_dotnet_format_output(
         );
     }
 
-    let mut output = format!("Format: {} files need formatting", changed_count);
+    let mut output = format!("Format: {changed_count} files need formatting");
 
     const MAX_FORMAT_FILES: usize = CAP_LIST;
     for (index, file) in summary
@@ -382,18 +384,16 @@ fn format_dotnet_format_output(
         } else {
             first_change.diagnostic_id.as_str()
         };
-        output.push_str(&format!(
-            "\n{}. {} (line {}, col {}, {})",
-            index + 1,
-            file.path,
-            first_change.line_number,
-            first_change.char_number,
-            rule
-        ));
+        let _ = write!(output, "\n{}. {} (line {}, col {}, {})",
+index + 1,
+file.path,
+first_change.line_number,
+first_change.char_number,
+rule);
     }
 
     if changed_count > MAX_FORMAT_FILES {
-        output.push_str(&format!("\n… +{} more files", changed_count - MAX_FORMAT_FILES));
+        let _ = write!(output, "\n… +{} more files", changed_count - MAX_FORMAT_FILES);
         let all_files = summary
             .files_with_changes
             .iter()
@@ -405,14 +405,12 @@ fn format_dotnet_format_output(
             "dotnet-format-files",
             MAX_FORMAT_FILES + 1,
         ) {
-            output.push_str(&format!(" {}", hint));
+            let _ = write!(output, " {hint}");
         }
     }
 
-    output.push_str(&format!(
-        "\n\nok {} files already formatted\nRun `dotnet format` to apply fixes",
-        summary.files_unchanged
-    ));
+    let _ = write!(output, "\n\nok {} files already formatted\nRun `dotnet format` to apply fixes",
+summary.files_unchanged);
     output
 }
 
@@ -567,24 +565,24 @@ fn has_verbosity_arg(args: &[String]) -> bool {
 /// How the targeted test project(s) run tests — determines which TRX injection strategy to use.
 #[derive(Debug, PartialEq)]
 enum TestRunnerMode {
-    /// Classic VSTest runner. Inject `--logger trx --results-directory`.
+    /// Classic `VSTest` runner. Inject `--logger trx --results-directory`.
     Classic,
     /// Native MTP runner (`UseMicrosoftTestingPlatformRunner`, `UseTestingPlatformRunner`, or
     /// global.json MTP mode). `--logger trx` breaks the run; inject `--report-trx` directly.
     MtpNative,
-    /// VSTest bridge for MTP (`TestingPlatformDotnetTestSupport=true`). `--logger trx` is
+    /// `VSTest` bridge for MTP (`TestingPlatformDotnetTestSupport=true`). `--logger trx` is
     /// silently ignored; MTP args must come after `--`. Inject `-- --report-trx`.
     MtpVsTestBridge,
 }
 
-/// Which MTP-related property a single MSBuild file declares.
+/// Which MTP-related property a single `MSBuild` file declares.
 #[derive(Debug, PartialEq)]
 enum MtpProjectKind {
     None,
     VsTestBridge, // UseMicrosoftTestingPlatformRunner | UseTestingPlatformRunner | TestingPlatformDotnetTestSupport
 }
 
-/// Scans a single MSBuild file (.csproj / .fsproj / .vbproj / Directory.Build.props) for
+/// Scans a single `MSBuild` file (.csproj / .fsproj / .vbproj / Directory.Build.props) for
 /// MTP-related properties and returns which kind it is.
 fn scan_mtp_kind_in_file(path: &Path) -> MtpProjectKind {
     let content = match std::fs::read_to_string(path) {
@@ -662,7 +660,7 @@ fn is_global_json_mtp_mode() -> bool {
 
 /// Detects which test runner mode the targeted project(s) use.
 ///
-/// Priority order: global.json (MtpNative) > project-file/Directory.Build.props (MtpVsTestBridge) > Classic.
+/// Priority order: global.json (`MtpNative`) > project-file/Directory.Build.props (MtpVsTestBridge) > Classic.
 /// `global.json` MTP mode is checked first because it overrides all project-level properties.
 fn detect_test_runner_mode(args: &[String]) -> TestRunnerMode {
     // global.json MTP mode takes overall precedence — when set, dotnet test runs MTP
@@ -1005,13 +1003,11 @@ fn format_build_output(summary: &binlog::BuildSummary, _binlog_path: &Path) -> S
     if !summary.errors.is_empty() {
         errors.push_str("Errors:\n");
         for issue in summary.errors.iter().take(MAX_BUILD_ERRORS) {
-            errors.push_str(&format!("{}\n", format_issue(issue, "error")));
+            let _ = writeln!(errors, "{}", format_issue(issue, "error"));
         }
         if summary.errors.len() > MAX_BUILD_ERRORS {
-            errors.push_str(&format!(
-                "  … +{} more errors\n",
-                summary.errors.len() - MAX_BUILD_ERRORS
-            ));
+            let _ = writeln!(errors, "  … +{} more errors",
+summary.errors.len() - MAX_BUILD_ERRORS);
             let all_errors = summary
                 .errors
                 .iter()
@@ -1023,7 +1019,7 @@ fn format_build_output(summary: &binlog::BuildSummary, _binlog_path: &Path) -> S
                 "dotnet-build-errors",
                 MAX_BUILD_ERRORS + 1,
             ) {
-                errors.push_str(&format!("  {}\n", hint));
+                let _ = writeln!(errors, "  {hint}");
             }
         }
     }
@@ -1032,13 +1028,11 @@ fn format_build_output(summary: &binlog::BuildSummary, _binlog_path: &Path) -> S
     if !summary.warnings.is_empty() {
         warnings.push_str("Warnings:\n");
         for issue in summary.warnings.iter().take(MAX_BUILD_WARNINGS) {
-            warnings.push_str(&format!("{}\n", format_issue(issue, "warning")));
+            let _ = writeln!(warnings, "{}", format_issue(issue, "warning"));
         }
         if summary.warnings.len() > MAX_BUILD_WARNINGS {
-            warnings.push_str(&format!(
-                "  … +{} more warnings\n",
-                summary.warnings.len() - MAX_BUILD_WARNINGS
-            ));
+            let _ = writeln!(warnings, "  … +{} more warnings",
+summary.warnings.len() - MAX_BUILD_WARNINGS);
             let all_warnings = summary
                 .warnings
                 .iter()
@@ -1050,7 +1044,7 @@ fn format_build_output(summary: &binlog::BuildSummary, _binlog_path: &Path) -> S
                 "dotnet-build-warnings",
                 MAX_BUILD_WARNINGS + 1,
             ) {
-                warnings.push_str(&format!("  {}\n", hint));
+                let _ = writeln!(warnings, "  {hint}");
             }
         }
     }
@@ -1098,8 +1092,7 @@ fn format_test_output(
 
     let header = if counts_unavailable {
         format!(
-            "{} dotnet test: completed (binlog-only mode, counts unavailable, {} warnings) ({})",
-            status_icon, warning_count, duration
+            "{status_icon} dotnet test: completed (binlog-only mode, counts unavailable, {warning_count} warnings) ({duration})"
         )
     } else if has_failures {
         format!(
@@ -1124,17 +1117,15 @@ fn format_test_output(
     if has_failures && !summary.failed_tests.is_empty() {
         failed_tests_section.push_str("Failed Tests:\n");
         for failed in summary.failed_tests.iter().take(MAX_DOTNET_FAILURES) {
-            failed_tests_section.push_str(&format!("  {}\n", failed.name));
+            let _ = writeln!(failed_tests_section, "  {}", failed.name);
             for detail in &failed.details {
-                failed_tests_section.push_str(&format!("    {}\n", truncate(detail, 320)));
+                let _ = writeln!(failed_tests_section, "    {}", truncate(detail, 320));
             }
             failed_tests_section.push('\n');
         }
         if summary.failed_tests.len() > MAX_DOTNET_FAILURES {
-            failed_tests_section.push_str(&format!(
-                "… +{} more failed tests\n",
-                summary.failed_tests.len() - MAX_DOTNET_FAILURES
-            ));
+            let _ = writeln!(failed_tests_section, "… +{} more failed tests",
+summary.failed_tests.len() - MAX_DOTNET_FAILURES);
             let all_failed = summary
                 .failed_tests
                 .iter()
@@ -1142,7 +1133,7 @@ fn format_test_output(
                 .map(|t| {
                     let mut s = t.name.clone();
                     for detail in &t.details {
-                        s.push_str(&format!("\n  {}", truncate(detail, 320)));
+                        let _ = write!(s, "\n  {}", truncate(detail, 320));
                     }
                     s
                 })
@@ -1151,7 +1142,7 @@ fn format_test_output(
             if let Some(hint) =
                 crate::core::tee::force_tee_hint(&all_failed, "dotnet-test-failures")
             {
-                failed_tests_section.push_str(&format!("  {}\n", hint));
+                let _ = writeln!(failed_tests_section, "  {hint}");
             }
         }
     }
@@ -1163,13 +1154,11 @@ fn format_test_output(
     if !errors.is_empty() {
         errors_section.push_str("Errors:\n");
         for issue in errors.iter().take(MAX_TEST_ERRORS) {
-            errors_section.push_str(&format!("{}\n", format_issue(issue, "error")));
+            let _ = writeln!(errors_section, "{}", format_issue(issue, "error"));
         }
         if errors.len() > MAX_TEST_ERRORS {
-            errors_section.push_str(&format!(
-                "  … +{} more errors\n",
-                errors.len() - MAX_TEST_ERRORS
-            ));
+            let _ = writeln!(errors_section, "  … +{} more errors",
+errors.len() - MAX_TEST_ERRORS);
             let all_errors = errors
                 .iter()
                 .map(|e| format_issue(e, "error"))
@@ -1180,7 +1169,7 @@ fn format_test_output(
                 "dotnet-test-errors",
                 MAX_TEST_ERRORS + 1,
             ) {
-                errors_section.push_str(&format!("  {}\n", hint));
+                let _ = writeln!(errors_section, "  {hint}");
             }
         }
     }
@@ -1189,13 +1178,11 @@ fn format_test_output(
     if !warnings.is_empty() {
         warnings_section.push_str("Warnings:\n");
         for issue in warnings.iter().take(MAX_TEST_WARNINGS) {
-            warnings_section.push_str(&format!("{}\n", format_issue(issue, "warning")));
+            let _ = writeln!(warnings_section, "{}", format_issue(issue, "warning"));
         }
         if warnings.len() > MAX_TEST_WARNINGS {
-            warnings_section.push_str(&format!(
-                "  … +{} more warnings\n",
-                warnings.len() - MAX_TEST_WARNINGS
-            ));
+            let _ = writeln!(warnings_section, "  … +{} more warnings",
+warnings.len() - MAX_TEST_WARNINGS);
             let all_warnings = warnings
                 .iter()
                 .map(|w| format_issue(w, "warning"))
@@ -1206,7 +1193,7 @@ fn format_test_output(
                 "dotnet-test-warnings",
                 MAX_TEST_WARNINGS + 1,
             ) {
-                warnings_section.push_str(&format!("  {}\n", hint));
+                let _ = writeln!(warnings_section, "  {hint}");
             }
         }
     }
@@ -1241,13 +1228,11 @@ fn format_restore_output(
     if !errors.is_empty() {
         errors_section.push_str("Errors:\n");
         for issue in errors.iter().take(MAX_FORMAT_ERRORS) {
-            errors_section.push_str(&format!("{}\n", format_issue(issue, "error")));
+            let _ = writeln!(errors_section, "{}", format_issue(issue, "error"));
         }
         if errors.len() > MAX_FORMAT_ERRORS {
-            errors_section.push_str(&format!(
-                "  … +{} more errors\n",
-                errors.len() - MAX_FORMAT_ERRORS
-            ));
+            let _ = writeln!(errors_section, "  … +{} more errors",
+errors.len() - MAX_FORMAT_ERRORS);
             let all_errors = errors
                 .iter()
                 .map(|e| format_issue(e, "error"))
@@ -1258,7 +1243,7 @@ fn format_restore_output(
                 "dotnet-format-errors",
                 MAX_FORMAT_ERRORS + 1,
             ) {
-                errors_section.push_str(&format!("  {}\n", hint));
+                let _ = writeln!(errors_section, "  {hint}");
             }
         }
     }
@@ -1267,13 +1252,11 @@ fn format_restore_output(
     if !warnings.is_empty() {
         warnings_section.push_str("Warnings:\n");
         for issue in warnings.iter().take(MAX_FORMAT_WARNINGS) {
-            warnings_section.push_str(&format!("{}\n", format_issue(issue, "warning")));
+            let _ = writeln!(warnings_section, "{}", format_issue(issue, "warning"));
         }
         if warnings.len() > MAX_FORMAT_WARNINGS {
-            warnings_section.push_str(&format!(
-                "  … +{} more warnings\n",
-                warnings.len() - MAX_FORMAT_WARNINGS
-            ));
+            let _ = writeln!(warnings_section, "  … +{} more warnings",
+warnings.len() - MAX_FORMAT_WARNINGS);
             let all_warnings = warnings
                 .iter()
                 .map(|w| format_issue(w, "warning"))
@@ -1284,7 +1267,7 @@ fn format_restore_output(
                 "dotnet-format-warnings",
                 MAX_FORMAT_WARNINGS + 1,
             ) {
-                warnings_section.push_str(&format!("  {}\n", hint));
+                let _ = writeln!(warnings_section, "  {hint}");
             }
         }
     }
@@ -1330,10 +1313,9 @@ mod tests {
             r#"<?xml version="1.0" encoding="utf-8"?>
 <TestRun xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010">
   <ResultSummary outcome="Completed">
-    <Counters total="{}" executed="{}" passed="{}" failed="{}" error="0" />
+    <Counters total="{total}" executed="{total}" passed="{passed}" failed="{failed}" error="0" />
   </ResultSummary>
-</TestRun>"#,
-            total, total, passed, failed
+</TestRun>"#
         )
     }
 
@@ -1553,15 +1535,13 @@ mod tests {
         let last_line = output.lines().last().expect("output must not be empty");
         assert!(
             last_line.starts_with("ok dotnet build:"),
-            "status line must be the last line for `| tail -N` consumers, got: {:?}",
-            last_line
+            "status line must be the last line for `| tail -N` consumers, got: {last_line:?}"
         );
 
         let last_5: Vec<&str> = output.lines().rev().take(5).collect();
         assert!(
             last_5.iter().any(|l| l.starts_with("ok dotnet build:")),
-            "`tail -5` must include the status line, got tail: {:?}",
-            last_5
+            "`tail -5` must include the status line, got tail: {last_5:?}"
         );
     }
 
@@ -1587,8 +1567,7 @@ mod tests {
         let last_line = output.lines().last().expect("output must not be empty");
         assert!(
             last_line.starts_with("ok dotnet test:"),
-            "status line must be the last line, got: {:?}",
-            last_line
+            "status line must be the last line, got: {last_line:?}"
         );
     }
 
@@ -1612,8 +1591,7 @@ mod tests {
         let last_line = output.lines().last().expect("output must not be empty");
         assert!(
             last_line.starts_with("fail dotnet restore:"),
-            "status line must be the last line, got: {:?}",
-            last_line
+            "status line must be the last line, got: {last_line:?}"
         );
     }
 
@@ -2227,11 +2205,11 @@ mod tests {
         let props = temp_dir.path().join("Directory.Build.props");
         fs::write(
             &props,
-            r#"<Project>
+            r"<Project>
   <PropertyGroup>
     <TestingPlatformDotnetTestSupport>true</TestingPlatformDotnetTestSupport>
   </PropertyGroup>
-</Project>"#,
+</Project>",
         )
         .expect("write Directory.Build.props");
 
