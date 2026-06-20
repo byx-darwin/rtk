@@ -68,7 +68,7 @@ fn analyze_code(content: &str, lang: &Language) -> CodeSummary {
     .flatten()
     .collect();
 
-    let line1 = if components.is_empty() {
+    let first_line = if components.is_empty() {
         format!("{main_type} ({total_lines} lines)")
     } else {
         format!(
@@ -101,13 +101,13 @@ fn analyze_code(content: &str, lang: &Language) -> CodeSummary {
         }
     }
 
-    let line2 = if details.is_empty() {
+    let summary_line = if details.is_empty() {
         "General purpose code file".to_string()
     } else {
         details.join(" | ")
     };
 
-    CodeSummary { line1, line2 }
+    CodeSummary { line1: first_line, line2: summary_line }
 }
 
 fn lang_display_name(lang: &Language) -> &'static str {

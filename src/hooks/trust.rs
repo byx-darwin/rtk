@@ -189,9 +189,9 @@ pub fn untrust_filter(filter_path: &Path) -> Result<bool> {
 }
 
 /// List all trusted projects.
-pub fn list_trusted() -> Result<HashMap<String, TrustEntry>> {
+pub fn list_trusted() -> HashMap<String, TrustEntry> {
     let store = read_store().unwrap_or_default();
-    Ok(store.trusted)
+    store.trusted
 }
 
 // ---------------------------------------------------------------------------
@@ -201,7 +201,7 @@ pub fn list_trusted() -> Result<HashMap<String, TrustEntry>> {
 /// Run `rtk trust` — review and trust project-local filters.
 pub fn run_trust(list: bool) -> Result<()> {
     if list {
-        let trusted = list_trusted()?;
+        let trusted = list_trusted();
         if trusted.is_empty() {
             println!("No trusted project filters.");
             return Ok(());

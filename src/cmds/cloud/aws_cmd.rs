@@ -717,8 +717,8 @@ fn days_to_ymd(days: i64) -> (i64, i64, i64) {
 }
 
 fn filter_logs_events(json_str: &str) -> Option<FilterResult> {
-    let v: Value = serde_json::from_str(json_str).ok()?;
-    let events = v["events"].as_array()?;
+    let value: Value = serde_json::from_str(json_str).ok()?;
+    let events = value["events"].as_array()?;
 
     let total = events.len();
     let truncated = total > MAX_LOG_EVENTS;
@@ -732,12 +732,12 @@ fn filter_logs_events(json_str: &str) -> Option<FilterResult> {
                 // Days since Unix epoch
                 let days = epoch_secs / 86_400;
                 let time_of_day = epoch_secs % 86_400;
-                let h = time_of_day / 3600;
-                let m = (time_of_day % 3600) / 60;
-                let s = time_of_day % 60;
+                let hours = time_of_day / 3600;
+                let minutes = (time_of_day % 3600) / 60;
+                let seconds = time_of_day % 60;
                 // Convert days to Y-M-D (simplified: good through 2099)
-                let (y, mo, d) = days_to_ymd(days);
-                format!("{y:04}-{mo:02}-{d:02} {h:02}:{m:02}:{s:02}")
+                let (year, mo, day) = days_to_ymd(days);
+                format!("{year:04}-{mo:02}-{day:02} {hours:02}:{minutes:02}:{seconds:02}")
             }
             _ => "??:??:??".to_string(),
         };

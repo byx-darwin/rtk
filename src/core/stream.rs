@@ -388,10 +388,11 @@ pub fn run_streaming(
                 if let Some(output) = filter.feed_line(&line) {
                     filtered.push_str(&output);
                     let dest: &mut dyn Write = if is_stderr { &mut err_out } else { &mut out };
-                    match write!(dest, "{output}") {
-                        Err(e) if e.kind() == io::ErrorKind::BrokenPipe => break,
-                        Err(e) => return Err(e.into()),
-                        Ok(_) => {}
+                    if let Err(e) = write!(dest, "{output}") {
+                        if e.kind() == io::ErrorKind::BrokenPipe {
+                            break;
+                        }
+                        return Err(e.into());
                     }
                 }
             }

@@ -195,11 +195,11 @@ fn format_container_line_from_parts(parts: &[&str], with_ports: bool) -> Option<
     let status = parts[2].trim();
     let short_image = parts[3].split('/').next_back().unwrap_or("");
     let port_suffix = if with_ports {
-        let ports = compact_ports(parts.get(4).unwrap_or(&""));
-        if ports == "-" {
+        let port_str = compact_ports(parts.get(4).unwrap_or(&""));
+        if port_str == "-" {
             String::new()
         } else {
-            format!(" [{ports}]")
+            format!(" [{port_str}]")
         }
     } else {
         String::new()
@@ -523,12 +523,12 @@ pub fn format_compose_ps(raw: &str) -> String {
             let name = parts[0];
             let image = parts[1];
             let status = parts[2];
-            let ports = parts[3];
+            let port_raw = parts[3];
             let short_image = image.split('/').next_back().unwrap_or(image);
-            let port_str = if ports.trim().is_empty() {
+            let port_str = if port_raw.trim().is_empty() {
                 String::new()
             } else {
-                let compact = compact_ports(ports.trim());
+                let compact = compact_ports(port_raw.trim());
                 if compact == "-" {
                     String::new()
                 } else {

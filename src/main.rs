@@ -3257,7 +3257,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore] // Integration test: requires `cargo build` first
+    #[ignore = "Integration test: requires cargo build first"]
     fn test_broken_pipe_does_not_crash() {
         let bin_path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("target")
