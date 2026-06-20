@@ -222,7 +222,7 @@ impl GoTool {
 
 /// If the first arg is `tool` identify if it is a tool we already handle.
 fn match_go_tool(args: &[OsString]) -> Option<(GoTool, &[OsString])> {
-    if args.first().map(|a| a == "tool").unwrap_or(false) {
+    if args.first().is_some_and(|a| a == "tool") {
         if let Some(tool_arg) = args.get(1) {
             if let Some(tool) = GoTool::from_name(&tool_arg.to_string_lossy()) {
                 return Some((tool, &args[2..]));
@@ -539,8 +539,7 @@ fn is_go_test_location_line(line: &str) -> bool {
     if let Some((_, rest)) = line.split_once(".go:") {
         rest.chars()
             .next()
-            .map(|c| c.is_ascii_digit())
-            .unwrap_or(false)
+            .is_some_and(|c| c.is_ascii_digit())
     } else {
         false
     }

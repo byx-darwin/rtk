@@ -298,7 +298,7 @@ total_display);
 }
 
 fn docker_logs(args: &[String], _verbose: u8) -> Result<i32> {
-    let container = args.first().map(std::string::String::as_str).unwrap_or("");
+    let container = args.first().map_or("", std::string::String::as_str);
     if container.is_empty() {
         println!("Usage: rtk docker logs <container>");
         return Ok(0);
@@ -471,7 +471,7 @@ fn format_kubectl_services(json: &Value) -> String {
 }
 
 fn kubectl_logs(args: &[String], _verbose: u8) -> Result<i32> {
-    let pod = args.first().map(std::string::String::as_str).unwrap_or("");
+    let pod = args.first().map_or("", std::string::String::as_str);
     if pod.is_empty() {
         println!("Usage: rtk kubectl logs <pod>");
         return Ok(0);

@@ -62,8 +62,7 @@ fn filter_markdown_body(body: &str) -> String {
                 // Skip past the opening fence line
                 let code_start = remaining[after_open..]
                     .find('\n')
-                    .map(|p| after_open + p + 1)
-                    .unwrap_or(remaining.len());
+                    .map_or(remaining.len(), |p| after_open + p + 1);
 
                 let close_pos = remaining[code_start..]
                     .find(fence)
@@ -76,8 +75,7 @@ fn filter_markdown_body(body: &str) -> String {
                         // Include the rest of the closing fence line
                         let after_close = remaining[end..]
                             .find('\n')
-                            .map(|p| end + p + 1)
-                            .unwrap_or(remaining.len());
+                            .map_or(remaining.len(), |p| end + p + 1);
                         result.push_str(&remaining[end..after_close]);
                         remaining = &remaining[after_close..];
                     }

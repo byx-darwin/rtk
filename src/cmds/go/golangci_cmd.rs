@@ -207,7 +207,7 @@ fn find_subcommand_index(args: &[String]) -> Option<usize> {
 
 fn split_flag_name(arg: &str) -> Option<&str> {
     if arg.starts_with("--") {
-        return Some(arg.split_once('=').map(|(flag, _)| flag).unwrap_or(arg));
+        return Some(arg.split_once('=').map_or(arg, |(flag, _)| flag));
     }
 
     if arg.starts_with('-') {

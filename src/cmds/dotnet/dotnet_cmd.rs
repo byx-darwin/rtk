@@ -262,8 +262,7 @@ fn build_trx_results_dir() -> PathBuf {
 fn unique_temp_suffix() -> String {
     let ts = SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_millis())
-        .unwrap_or(0);
+        .map_or(0, |d| d.as_millis());
     let pid = std::process::id();
     let seq = TEMP_PATH_COUNTER.fetch_add(1, Ordering::Relaxed);
 

@@ -33,7 +33,7 @@ pub fn run(args: &[String], verbose: u8) -> Result<i32> {
     }
 
     // Detect subcommand
-    let subcommand = args.first().map(std::string::String::as_str).unwrap_or("");
+    let subcommand = args.first().map_or("", std::string::String::as_str);
 
     let (cmd_str, filtered, exit_code) = match subcommand {
         "list" => run_list(base_cmd, &args[1..], verbose)?,
