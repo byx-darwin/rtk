@@ -352,6 +352,7 @@ fn format_dotnet_format_output(
     summary: &dotnet_format_report::FormatSummary,
     check_mode: bool,
 ) -> String {
+    const MAX_FORMAT_FILES: usize = CAP_LIST;
     let changed_count = summary.files_with_changes.len();
 
     if changed_count == 0 {
@@ -370,7 +371,6 @@ fn format_dotnet_format_output(
 
     let mut output = format!("Format: {changed_count} files need formatting");
 
-    const MAX_FORMAT_FILES: usize = CAP_LIST;
     for (index, file) in summary
         .files_with_changes
         .iter()
@@ -991,11 +991,10 @@ fn format_issue(issue: &binlog::BinlogIssue, kind: &str) -> String {
 /// `_binlog_path` is intentionally unused — the binlog is a temporary file
 /// that has already been cleaned up by the time this runs.
 fn format_build_output(summary: &binlog::BuildSummary, _binlog_path: &Path) -> String {
-    let status_icon = if summary.succeeded { "ok" } else { "fail" };
-    let duration = summary.duration_text.as_deref().unwrap_or("unknown");
-
     const MAX_BUILD_ERRORS: usize = CAP_ERRORS;
     const MAX_BUILD_WARNINGS: usize = CAP_WARNINGS;
+    let status_icon = if summary.succeeded { "ok" } else { "fail" };
+    let duration = summary.duration_text.as_deref().unwrap_or("unknown");
 
     let mut errors = String::new();
     if !summary.errors.is_empty() {
