@@ -461,8 +461,7 @@ fn prompt_telemetry_consent() -> Result<()> {
 
     let config = crate::core::config::Config::load().unwrap_or_default();
     match config.telemetry.consent_given {
-        Some(true) => return Ok(()),
-        Some(false) => return Ok(()),
+        Some(_) => return Ok(()),
         None => {}
     }
 
