@@ -5,7 +5,8 @@
     clippy::cast_sign_loss,
     clippy::cast_lossless,
     clippy::float_cmp,
-    clippy::case_sensitive_file_extension_comparisons
+    clippy::case_sensitive_file_extension_comparisons,
+    clippy::non_std_lazy_statics
 )]
 
 mod analytics;
