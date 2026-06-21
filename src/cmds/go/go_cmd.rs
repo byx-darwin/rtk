@@ -434,7 +434,7 @@ total_fail + total_build_fail + total_pkg_fail);
     // Show package-level failures first (timeouts, signals, panics).
     // Skip packages that already have individual test-level failures — those are displayed
     // in the per-package section below and the package-level event is just a cascade.
-    for (package, pkg_result) in packages.iter() {
+    for (package, pkg_result) in &packages {
         if !pkg_result.package_failed || pkg_result.fail > 0 || pkg_result.build_failed {
             continue;
         }
@@ -450,7 +450,7 @@ total_fail + total_build_fail + total_pkg_fail);
     }
 
     // Show build failures
-    for (package, pkg_result) in packages.iter() {
+    for (package, pkg_result) in &packages {
         if !pkg_result.build_failed {
             continue;
         }
@@ -468,7 +468,7 @@ compact_package_name(package));
     }
 
     // Show failed tests grouped by package
-    for (package, pkg_result) in packages.iter() {
+    for (package, pkg_result) in &packages {
         if pkg_result.fail == 0 {
             continue;
         }

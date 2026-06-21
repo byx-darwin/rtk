@@ -4,7 +4,8 @@
     clippy::cast_possible_wrap,
     clippy::cast_sign_loss,
     clippy::cast_lossless,
-    clippy::float_cmp
+    clippy::float_cmp,
+    clippy::case_sensitive_file_extension_comparisons
 )]
 
 mod analytics;
@@ -1874,7 +1875,7 @@ fn run_cli() -> Result<i32> {
                     hooks::init::run_copilot(ctx)?;
                 }
             } else if agent == Some(AgentTarget::Pi) {
-                hooks::init::run_pi_mode(global, ctx)?
+                hooks::init::run_pi_mode(global, ctx)?;
             } else if agent == Some(AgentTarget::Kilocode) {
                 if global {
                     anyhow::bail!("Kilo Code is project-scoped. Use: rtk init --agent kilocode");
@@ -3224,7 +3225,7 @@ mod tests {
                 let warning = validate_pnpm_filters(&filter, &command);
 
                 assert!(filter.is_empty());
-                assert!(warning.is_none())
+                assert!(warning.is_none());
             }
             _ => panic!("Expected Pnpm Build command"),
         }
@@ -3251,7 +3252,7 @@ mod tests {
                 let warning = validate_pnpm_filters(&filter, &command).unwrap();
 
                 assert_eq!(filter, vec!["@app1", "@app2"]);
-                assert_eq!(warning, "[rtk] warning: --filter is not yet supported for pnpm tsc, filters preceding the subcommand will be ignored")
+                assert_eq!(warning, "[rtk] warning: --filter is not yet supported for pnpm tsc, filters preceding the subcommand will be ignored");
             }
             _ => panic!("Expected Pnpm Build command"),
         }

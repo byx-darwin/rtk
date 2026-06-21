@@ -936,7 +936,7 @@ fn pr_diff(args: &[String], _verbose: u8) -> Result<i32> {
     }
     let mut cmd = resolved_command("gh");
     cmd.args(["pr", "diff"]);
-    for arg in gh_args.iter() {
+    for arg in &gh_args {
         cmd.arg(arg);
     }
     runner::run_filtered(
