@@ -615,8 +615,7 @@ fn scan_mtp_kind_in_file(path: &Path) -> MtpProjectKind {
                 }
             }
             Ok(Event::End(_)) => inside_mtp_element = false,
-            Ok(Event::Eof) => break,
-            Err(_) => break,
+            Ok(Event::Eof) | Err(_) => break,
             _ => {}
         }
         buf.clear();

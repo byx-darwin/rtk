@@ -1605,9 +1605,8 @@ fn run_stash(
         Some(_) | None => {
             let (sub, arg) = match subcommand {
                 Some("save") => ("save", None),
-                Some("push") => ("push", None),
+                Some("push") | None => ("push", None),
                 Some(s) => ("push", Some(s)),
-                None => ("push", None),
             };
             let mut cmd = git_cmd(global_args);
             cmd.args(["stash", sub]);

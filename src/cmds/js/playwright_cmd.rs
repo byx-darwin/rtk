@@ -192,7 +192,6 @@ fn extract_playwright_regex(output: &str) -> Option<TestResult> {
         let value: f64 = caps[1].parse().ok()?;
         let unit = &caps[2];
         Some(match unit {
-            "ms" => value as u64,
             "s" => (value * 1000.0) as u64,
             "m" => (value * 60_000.0) as u64,
             _ => value as u64,
