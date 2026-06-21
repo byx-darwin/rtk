@@ -134,8 +134,8 @@ fn filter_minitest_output(output: &str) -> String {
         }
 
         match state {
-            ParseState::Header | ParseState::Running => {
-                // Skip seed line, blank lines, progress dots
+            ParseState::Header | ParseState::Running | ParseState::Summary => {
+                // Skip seed line, blank lines, progress dots, summary
             }
             ParseState::Failures => {
                 if is_failure_header(trimmed) {
@@ -151,8 +151,8 @@ fn filter_minitest_output(output: &str) -> String {
                     current_failure.push(line.to_string());
                 }
             }
-            ParseState::Summary => {}
         }
+
     }
 
     // Save last failure if any

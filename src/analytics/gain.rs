@@ -275,7 +275,6 @@ pub fn run(
             const ESTIMATED_PRO_MONTHLY: usize = 6_000_000;
 
             let (quota_tokens, tier_name) = match tier {
-                "pro" => (ESTIMATED_PRO_MONTHLY, "Pro ($20/mo)"),
                 "5x" => (ESTIMATED_PRO_MONTHLY * 5, "Max 5x ($100/mo)"),
                 "20x" => (ESTIMATED_PRO_MONTHLY * 20, "Max 20x ($200/mo)"),
                 _ => (ESTIMATED_PRO_MONTHLY, "Pro ($20/mo)"),
