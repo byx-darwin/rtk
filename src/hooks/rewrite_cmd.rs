@@ -167,8 +167,7 @@ mod tests {
             match verdict {
                 PermissionVerdict::Allow => 0,
                 PermissionVerdict::Deny => 2,
-                PermissionVerdict::Ask => 3,
-                PermissionVerdict::Default => 3, // MUST be 3, not 0!
+                PermissionVerdict::Ask | PermissionVerdict::Default => 3, // MUST be 3, not 0!
             }
         }
 

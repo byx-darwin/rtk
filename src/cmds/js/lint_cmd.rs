@@ -118,11 +118,8 @@ pub fn run(args: &[String], verbose: u8) -> Result<i32> {
         "pylint" if !effective_args.contains(&"--output-format".to_string()) => {
             cmd.arg("--output-format=json2");
         }
-        "mypy" => {
-            // mypy uses default text output (no special flags)
-        }
         _ => {
-            // Other linters: no special formatting
+            // Other linters: no special formatting (mypy, etc.)
         }
     }
 

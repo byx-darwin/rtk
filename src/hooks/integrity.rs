@@ -286,12 +286,8 @@ pub fn runtime_check() -> Result<()> {
     }
 
     match verify_hook_at(&hook_path)? {
-        IntegrityStatus::Verified | IntegrityStatus::NotInstalled => {
-            // All good, proceed
-        }
-        IntegrityStatus::NoBaseline => {
-            // Installed before integrity checks — don't block
-            // Silently skip to avoid noise for users who haven't re-run init
+        IntegrityStatus::Verified | IntegrityStatus::NotInstalled | IntegrityStatus::NoBaseline => {
+            // All good, proceed (NoBaseline = installed before integrity checks)
         }
         IntegrityStatus::Tampered { expected, actual } => {
             eprintln!("rtk: hook integrity check FAILED");

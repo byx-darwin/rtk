@@ -31,8 +31,7 @@ impl<T> ParseResult<T> {
     #[allow(dead_code)]
     pub fn unwrap(self) -> T {
         match self {
-            ParseResult::Full(data) => data,
-            ParseResult::Degraded(data, _) => data,
+            ParseResult::Full(data) | ParseResult::Degraded(data, _) => data,
             ParseResult::Passthrough(_) => panic!("Called unwrap on Passthrough result"),
         }
     }
