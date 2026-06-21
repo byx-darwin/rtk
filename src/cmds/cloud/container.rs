@@ -57,6 +57,7 @@ where
 }
 
 fn docker_ps(_verbose: u8) -> Result<i32> {
+    const MAX_CONTAINERS: usize = CAP_LIST;
     let timer = tracking::TimedExecution::start();
 
     let raw = exec_capture(resolved_command("docker").args(["ps"]))
@@ -86,7 +87,6 @@ fn docker_ps(_verbose: u8) -> Result<i32> {
         return Ok(0);
     }
 
-    const MAX_CONTAINERS: usize = CAP_LIST;
     let lines: Vec<String> = stdout
         .lines()
         .filter(|l| !l.trim().is_empty())
@@ -419,6 +419,7 @@ fn kubectl_services(args: &[String], _verbose: u8) -> Result<i32> {
 }
 
 fn format_kubectl_services(json: &Value) -> String {
+    const MAX_KUBECTL_SERVICES: usize = CAP_LIST;
     let Some(services) = json["items"].as_array().filter(|a| !a.is_empty()) else {
         return "No services found\n".to_string();
     };
@@ -453,7 +454,6 @@ fn format_kubectl_services(json: &Value) -> String {
         })
         .collect();
 
-    const MAX_KUBECTL_SERVICES: usize = CAP_LIST;
     for line in all_lines.iter().take(MAX_KUBECTL_SERVICES) {
         let _ = writeln!(out, "{line}");
     }
