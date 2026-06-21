@@ -43,10 +43,10 @@ pub fn run(args: &[String], verbose: u8) -> Result<i32> {
     let mut cmd = resolved_command("ruff");
 
     if is_check {
-        if !args.contains(&"--output-format".to_string()) {
-            cmd.arg("check").arg("--output-format=json");
-        } else {
+        if args.contains(&"--output-format".to_string()) {
             cmd.arg("check");
+        } else {
+            cmd.arg("check").arg("--output-format=json");
         }
 
         let start_idx = if !args.is_empty() && args[0] == "check" {

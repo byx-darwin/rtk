@@ -460,10 +460,7 @@ fn prompt_telemetry_consent() -> Result<()> {
     use std::io::{self, BufRead, IsTerminal};
 
     let config = crate::core::config::Config::load().unwrap_or_default();
-    match config.telemetry.consent_given {
-        Some(_) => return Ok(()),
-        None => {}
-    }
+    if config.telemetry.consent_given.is_some() { return Ok(()) }
 
     if !io::stdin().is_terminal() {
         return Ok(());

@@ -461,10 +461,10 @@ fn mr_create(args: &[String], _verbose: u8) -> Result<i32> {
             // glab mr create outputs the URL on success
             let url = stdout.trim();
             let mr_num = extract_mr_number(url).unwrap_or_default();
-            let detail = if !mr_num.is_empty() {
-                format!("!{mr_num} {url}")
-            } else {
+            let detail = if mr_num.is_empty() {
                 url.to_string()
+            } else {
+                format!("!{mr_num} {url}")
             };
             ok_confirmation("created", &detail)
         },
@@ -736,19 +736,19 @@ fn format_ci_status(raw: &str, ultra_compact: bool) -> String {
             ""
         };
 
-        if !icon.is_empty() {
+        if icon.is_empty() {
+            let _ = writeln!(filtered, "  {trimmed}");
+        } else {
             any_keyword_matched = true;
             let _ = writeln!(filtered, "{icon} {trimmed}");
-        } else {
-            let _ = writeln!(filtered, "  {trimmed}");
         }
     }
 
-    if !any_keyword_matched {
+    if any_keyword_matched {
+        filtered
+    } else {
         // Non-English locale or unrecognized format — preserve raw output verbatim.
         raw.to_string()
-    } else {
-        filtered
     }
 }
 

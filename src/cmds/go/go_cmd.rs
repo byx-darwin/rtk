@@ -62,7 +62,7 @@ pub fn run_test(args: &[String], verbose: u8) -> Result<i32> {
     if verbose > 0 {
         eprintln!(
             "Running: go test {}{}",
-            if !skip_json { "-json " } else { "" },
+            if skip_json { "" } else { "-json " },
             args.join(" ")
         );
     }
@@ -244,14 +244,14 @@ fn run_go_tool_golangci_lint(args: &[OsString], verbose: u8) -> Result<i32> {
 
     let has_format = has_golangci_format_flag(args);
 
-    if !has_format {
+    if has_format {
+        cmd.arg("run");
+    } else {
         if version >= 2 {
             cmd.arg("run").arg("--output.json.path").arg("stdout");
         } else {
             cmd.arg("run").arg("--out-format=json");
         }
-    } else {
-        cmd.arg("run");
     }
 
     for arg in args {

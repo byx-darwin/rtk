@@ -186,10 +186,10 @@ pub fn run(args: &[String], verbose: u8) -> Result<i32> {
         "eslint" => filter_eslint_json(&result.stdout),
         "ruff" => {
             // Reuse ruff_cmd's JSON parser
-            if !result.stdout.trim().is_empty() {
-                ruff_cmd::filter_ruff_check_json(&result.stdout)
-            } else {
+            if result.stdout.trim().is_empty() {
                 "Ruff: No issues found".to_string()
+            } else {
+                ruff_cmd::filter_ruff_check_json(&result.stdout)
             }
         }
         "pylint" => filter_pylint_json(&result.stdout),

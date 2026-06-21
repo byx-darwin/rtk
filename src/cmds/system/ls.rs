@@ -113,10 +113,10 @@ pub fn run(args: &[String], verbose: u8) -> Result<i32> {
                     "Chars: {} → {} ({}% reduction)",
                     raw.len(),
                     filtered.len(),
-                    if !raw.is_empty() {
-                        100 - (filtered.len() * 100 / raw.len())
-                    } else {
+                    if raw.is_empty() {
                         0
+                    } else {
+                        100 - (filtered.len() * 100 / raw.len())
                     }
                 );
             }

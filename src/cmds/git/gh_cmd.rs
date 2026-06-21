@@ -426,13 +426,13 @@ fn format_pr_view(json: &Value, ultra_compact: bool) -> String {
     if let Some(body) = json["body"].as_str() {
         if !body.is_empty() {
             let body_filtered = filter_markdown_body(body);
-            if !body_filtered.is_empty() {
+            if body_filtered.is_empty() {
+                out.push_str("\n  (body contained only badges/images/comments)\n");
+            } else {
                 out.push('\n');
                 for line in body_filtered.lines() {
                     let _ = writeln!(out, "  {line}");
                 }
-            } else {
-                out.push_str("\n  (body contained only badges/images/comments)\n");
             }
         }
     }
@@ -688,13 +688,13 @@ fn format_issue_view(json: &Value) -> String {
     if let Some(body) = json["body"].as_str() {
         if !body.is_empty() {
             let body_filtered = filter_markdown_body(body);
-            if !body_filtered.is_empty() {
+            if body_filtered.is_empty() {
+                out.push_str("\n  Description: (body contained only badges/images/comments)\n");
+            } else {
                 out.push_str("\n  Description:\n");
                 for line in body_filtered.lines() {
                     let _ = writeln!(out, "    {line}");
                 }
-            } else {
-                out.push_str("\n  Description: (body contained only badges/images/comments)\n");
             }
         }
     }

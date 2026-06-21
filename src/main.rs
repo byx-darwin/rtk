@@ -1232,10 +1232,10 @@ fn run_fallback(parse_error: clap::Error) -> Result<i32> {
                     stdout_raw.to_string()
                 };
                 // Tee raw output BEFORE filtering on failure — lets LLM re-read if needed
-                let tee_hint = if !output.status.success() {
-                    core::tee::tee_and_hint(&combined_raw, &raw_command, exit_code)
-                } else {
+                let tee_hint = if output.status.success() {
                     None
+                } else {
+                    core::tee::tee_and_hint(&combined_raw, &raw_command, exit_code)
                 };
 
                 let filtered = core::toml_filter::apply_filter(filter, &combined_raw);

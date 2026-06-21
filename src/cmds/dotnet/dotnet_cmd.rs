@@ -210,7 +210,9 @@ fn run_dotnet_with_binlog(subcommand: &str, args: &[String], verbose: u8) -> Res
         _ => raw.clone(),
     };
 
-    let output_to_print = if !command_success {
+    let output_to_print = if command_success {
+        filtered
+    } else {
         let stdout_trimmed = result.stdout.trim();
         let stderr_trimmed = result.stderr.trim();
         if !stdout_trimmed.is_empty() {
@@ -220,8 +222,6 @@ fn run_dotnet_with_binlog(subcommand: &str, args: &[String], verbose: u8) -> Res
         } else {
             filtered
         }
-    } else {
-        filtered
     };
 
     println!("{output_to_print}");
@@ -528,10 +528,10 @@ fn build_effective_dotnet_args(
             TestRunnerMode::MtpVsTestBridge => {
                 // In VsTestBridge mode (supported on .NET 9 SDK and earlier), --report-trx
                 // goes after the -- separator so it reaches the MTP runtime.
-                if !has_report_trx_arg(args) {
-                    effective.extend(inject_report_trx_into_args(args));
-                } else {
+                if has_report_trx_arg(args) {
                     effective.extend(args.iter().cloned());
+                } else {
+                    effective.extend(inject_report_trx_into_args(args));
                 }
             }
         }
@@ -682,13 +682,7 @@ fn detect_test_runner_mode(args: &[String]) -> TestRunnerMode {
 
     let mut found = MtpProjectKind::None;
 
-    if !explicit_projects.is_empty() {
-        for p in &explicit_projects {
-            if scan_mtp_kind_in_file(Path::new(p)) == MtpProjectKind::VsTestBridge {
-                found = MtpProjectKind::VsTestBridge;
-            }
-        }
-    } else {
+    if explicit_projects.is_empty() {
         // No explicit project — scan current directory.
         if let Ok(entries) = std::fs::read_dir(".") {
             for entry in entries.flatten() {
@@ -701,6 +695,12 @@ fn detect_test_runner_mode(args: &[String]) -> TestRunnerMode {
                 {
                     found = MtpProjectKind::VsTestBridge;
                 }
+            }
+        }
+    } else {
+        for p in &explicit_projects {
+            if scan_mtp_kind_in_file(Path::new(p)) == MtpProjectKind::VsTestBridge {
+                found = MtpProjectKind::VsTestBridge;
             }
         }
     }
