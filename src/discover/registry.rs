@@ -36,9 +36,7 @@ pub fn category_avg_tokens(category: &str, subcmd: &str) -> usize {
         "Files" => 100,
         "Build" => 300,
         "Infra" => 120,
-        "Network" => 150,
         "GitHub" | "GitLab" => 200,
-        "PackageManager" => 150,
         _ => 150,
     }
 }

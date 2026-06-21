@@ -54,8 +54,7 @@ fn vitest_wrapper(input: &str) -> String {
     use crate::parser::{FormatMode, OutputParser, TokenFormatter};
     let result = VitestParser::parse(input);
     match result {
-        crate::parser::ParseResult::Full(data) => data.format(FormatMode::Compact),
-        crate::parser::ParseResult::Degraded(data, _) => data.format(FormatMode::Compact),
+        crate::parser::ParseResult::Full(data) | crate::parser::ParseResult::Degraded(data, _) => data.format(FormatMode::Compact),
         crate::parser::ParseResult::Passthrough(raw) => raw,
     }
 }

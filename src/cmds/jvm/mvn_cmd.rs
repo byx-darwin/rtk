@@ -100,7 +100,6 @@ pub fn detect_phase(args: &[String]) -> MvnPhase {
         return MvnPhase::Passthrough;
     }
     match last {
-        "clean" | "site" | "site-deploy" => MvnPhase::Passthrough,
         "test" | "integration-test" => MvnPhase::Test,
         "compile" | "test-compile" => MvnPhase::Compile,
         "package" | "install" | "verify" | "deploy" => MvnPhase::Package,
