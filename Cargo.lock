@@ -892,7 +892,7 @@ dependencies = [
 
 [[package]]
 name = "rtk"
-version = "0.42.4"
+version = "0.41.0"
 dependencies = [
  "anyhow",
  "automod",
@@ -921,7 +921,7 @@ dependencies = [
 
 [[package]]
 name = "rtk-registry"
-version = "0.1.0"
+version = "0.41.0"
 dependencies = [
  "lazy_static",
  "regex",
